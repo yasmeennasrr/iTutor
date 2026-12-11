@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { canAccessLiveSession } from "@/lib/learning-rules";
 
 type EventRow = { id: string; title: string; starts_at: string; ends_at: string; course_id: string; courseTitle?: string; meetingUrl?: string };
 
@@ -22,10 +23,43 @@ export default function CalendarView() {
       const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) { setMessage("Sign in to view your calendar."); setEvents([]); setLoading(false); return; }
+      const { data: entitlements, error: entitlementsError } = await supabase
+        .from("entitlements")
+        .select("course_id,live_session_id")
+        .eq("student_id", auth.user.id)
+        .is("revoked_at", null);
+      if (entitlementsError) { if (!cancelled) setMessage(entitlementsError.message); setEvents([]); setLoading(false); return; }
+      const courseEntitlements = (entitlements ?? []).map((row) => ({ courseId: row.course_id }));
+      const sessionEntitlements = (entitlements ?? []).map((row) => ({ liveSessionId: row.live_session_id }));
+      const courseIds = [...new Set(courseEntitlements.map((row) => row.courseId).filter((id): id is string => Boolean(id)))];
+      const sessionIds = [...new Set(sessionEntitlements.map((row) => row.liveSessionId).filter((id): id is string => Boolean(id)))];
+      if (courseIds.length === 0 && sessionIds.length === 0) {
+        if (!cancelled) setEvents([]);
+        setLoading(false);
+        return;
+      }
       const from = new Date(month.getFullYear(), month.getMonth(), 1).toISOString();
       const to = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString();
-      const { data, error } = await supabase.from("live_sessions").select("id,title,starts_at,ends_at,course_id").eq("status", "scheduled").gte("starts_at", from).lt("starts_at", to).order("starts_at");
-      if (error) { if (!cancelled) setMessage(error.message); setLoading(false); return; }
+      const [courseSessions, individualSessions] = await Promise.all([
+        courseIds.length
+          ? supabase.from("live_sessions").select("id,title,starts_at,ends_at,course_id").eq("status", "scheduled").gte("starts_at", from).lt("starts_at", to).in("course_id", courseIds).order("starts_at")
+          : Promise.resolve({ data: [], error: null }),
+        sessionIds.length
+          ? supabase.from("live_sessions").select("id,title,starts_at,ends_at,course_id").eq("status", "scheduled").gte("starts_at", from).lt("starts_at", to).in("id", sessionIds).order("starts_at")
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (courseSessions.error || individualSessions.error) {
+        if (!cancelled) setMessage(courseSessions.error?.message ?? individualSessions.error?.message ?? "We couldn't load your calendar.");
+        setLoading(false);
+        return;
+      }
+      const sessionsById = new Map([...(courseSessions.data ?? []), ...(individualSessions.data ?? [])].map((row) => [row.id, row]));
+      const data = [...sessionsById.values()].filter((session) => canAccessLiveSession({
+        courseId: session.course_id,
+        sessionId: session.id,
+        courseEntitlements,
+        sessionEntitlements,
+      }));
       const ids = [...new Set((data ?? []).map((row) => row.course_id))];
       const [coursesResult, linksResult] = await Promise.all([
         ids.length ? supabase.from("courses").select("id,title").in("id", ids) : Promise.resolve({ data: [], error: null }),
