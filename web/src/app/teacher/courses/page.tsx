@@ -26,6 +26,7 @@ export default function TeacherCoursesPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [curriculum, setCurriculum] = useState("");
@@ -37,20 +38,32 @@ export default function TeacherCoursesPage() {
   const [endsAt, setEndsAt] = useState("");
 
   async function load() {
+    setLoading(true);
+    setLoadError("");
     if (!isSupabaseConfigured()) {
-      setError("Connect Supabase before managing courses.");
+      setLoadError("Connect Supabase before managing courses.");
       setLoading(false);
       return;
     }
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const user = authData.user;
+    if (authError) {
+      setLoadError(authError.message);
+      setLoading(false);
+      return;
+    }
     if (!user) {
       setError("Sign in with your teacher account to continue.");
       setLoading(false);
       return;
     }
     const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-    if (profileError) setError(profileError.message);
+    if (profileError) {
+      setLoadError(profileError.message);
+      setLoading(false);
+      return;
+    }
     setRole(profile?.role ?? "");
     if (profile?.role !== "teacher" && profile?.role !== "admin") {
       setLoading(false);
@@ -60,17 +73,30 @@ export default function TeacherCoursesPage() {
       .select("id, title, subject, delivery_type, status, course_price, starts_at, ends_at")
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false });
-    if (courseError) setError(courseError.message);
-    else setCourses((data ?? []) as CourseRow[]);
+    if (courseError) {
+      setLoadError(courseError.message);
+      setLoading(false);
+      return;
+    }
+    setCourses((data ?? []) as CourseRow[]);
     const { data: requests, error: requestError } = await supabase.from("support_requests")
       .select("id,course_id,subject,message,status,created_at")
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false });
-    if (requestError) setError(requestError.message);
-    else {
+    if (requestError) {
+      setLoadError(requestError.message);
+      setLoading(false);
+      return;
+    } else {
       const requestRows = (requests ?? []) as SupportRequest[];
       const ids = [...new Set(requestRows.map((request) => request.course_id))];
-      const { data: courseNames } = ids.length ? await supabase.from("courses").select("id,title").in("id", ids) : { data: [] };
+      const courseResult = ids.length ? await supabase.from("courses").select("id,title").in("id", ids) : { data: [], error: null };
+      if (courseResult.error) {
+        setLoadError(courseResult.error.message);
+        setLoading(false);
+        return;
+      }
+      const courseNames = courseResult.data;
       const names = new Map((courseNames ?? []).map((course) => [course.id, course.title]));
       setSupportRequests(requestRows.map((request) => ({ ...request, courseTitle: names.get(request.course_id) ?? "Course" })));
     }
@@ -160,12 +186,12 @@ export default function TeacherCoursesPage() {
       <h1>Your courses</h1>
       <p className="application-intro">Create a course, then publish it for students after you finish preparing its content.</p>
       {notice && <p className="admin-notice" role="status">{notice}</p>}
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}{loadError && <><p className="form-error" role="alert">{loadError}</p><button className="secondary-button" onClick={() => void load()}>Try again</button></>}{loading && <p role="status">Loading your teacher workspace…</p>}
       {!loading && role !== "teacher" && role !== "admin" && <div className="application-card"><h2>Teacher access required</h2><p>Submit your credentials first. An administrator must verify your teacher account before you can create or publish courses.</p><Link className="primary-button" href="/teacher/apply">Apply to teach <ArrowRight size={15} /></Link></div>}
       {(role === "teacher" || role === "admin") && <>
         <div className="teacher-course-list">
           <h2>Course catalog entries</h2>
-          {courses.length === 0 && <div className="empty-state">You haven’t created a course yet.</div>}
+          {!loading && !loadError && courses.length === 0 && <div className="empty-state">You haven’t created a course yet.</div>}
           {courses.map((course) => <article className="review-card" key={course.id}>
             <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
             <p>EGP {Number(course.course_price).toFixed(2)} · {new Date(course.starts_at).toLocaleDateString()} – {new Date(course.ends_at).toLocaleDateString()}</p><Link className="text-link" href={"/teacher/courses/" + course.id}>Manage content <ArrowRight size={14} /></Link>
@@ -174,7 +200,7 @@ export default function TeacherCoursesPage() {
         </div>
         <div className="teacher-course-list">
           <h2>Course support requests</h2>
-          {!supportRequests.length && <div className="empty-state">No student questions have been sent to you yet.</div>}
+          {!loading && !loadError && !supportRequests.length && <div className="empty-state">No student questions have been sent to you yet.</div>}
           {supportRequests.map((request) => <article className="review-card" key={request.id}>
             <div className="review-card-heading"><span className="status-icon"><ShieldCheck size={18} /></span><span><strong>{request.subject}</strong><small>{request.courseTitle} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div>
             <p>{request.message}</p>
