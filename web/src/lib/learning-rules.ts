@@ -61,3 +61,15 @@ export function hasCourseEntitlement(entitlements: Array<{ courseId: string | nu
   return entitlements.some((entitlement) => entitlement.courseId === courseId);
 }
 
+export function canAccessLiveSession(input: {
+  courseId: string;
+  sessionId: string;
+  courseEntitlements: Array<{ courseId: string | null }>;
+  sessionEntitlements: Array<{ liveSessionId: string | null }>;
+}) {
+  return (
+    hasCourseEntitlement(input.courseEntitlements, input.courseId) ||
+    input.sessionEntitlements.some((entitlement) => entitlement.liveSessionId === input.sessionId)
+  );
+}
+
