@@ -69,6 +69,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
   const [activeCourseIds, setActiveCourseIds] = useState<string[] | null>(null);
+  const [workspaceRefresh, setWorkspaceRefresh] = useState(0);
   const [progressPercent, setProgressPercent] = useState(0);
   const [studyHours, setStudyHours] = useState(0);
   const [completedLessons, setCompletedLessons] = useState(0);
@@ -87,6 +88,7 @@ export default function Home() {
 
     async function loadWorkspace() {
       const supabase = createSupabaseClient();
+      const courseProgressById = new Map<string, number>();
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
       if (user) {
@@ -105,7 +107,8 @@ export default function Home() {
           .from("entitlements")
           .select("course_id, lecture_id, live_session_id")
           .is("revoked_at", null);
-        const courseIds = new Set<string>((entitlements ?? []).map((row: { course_id: string | null }) => row.course_id).filter((id): id is string => Boolean(id)));
+        const courseEntitlementIds = new Set<string>((entitlements ?? []).map((row: { course_id: string | null }) => row.course_id).filter((id): id is string => Boolean(id)));
+        const courseIds = new Set(courseEntitlementIds);
         const lectureIds = (entitlements ?? []).map((row: { lecture_id: string | null }) => row.lecture_id).filter((id): id is string => Boolean(id));
         const sessionIds = (entitlements ?? []).map((row: { live_session_id: string | null }) => row.live_session_id).filter((id): id is string => Boolean(id));
 
@@ -117,7 +120,27 @@ export default function Home() {
           const { data } = await supabase.from("live_sessions").select("course_id").in("id", sessionIds);
           (data ?? []).forEach((row: { course_id: string }) => courseIds.add(row.course_id));
         }
-        const { data: progressRows } = await supabase.from("learning_progress").select("watched_seconds, video_duration_seconds, completed_at");
+        const { data: progressRows } = await supabase.from("learning_progress").select("lecture_id, watched_seconds, video_duration_seconds, completed_at");
+        const { data: publishedLectures } = courseIds.size
+          ? await supabase.from("lectures").select("id,course_id").eq("status", "published").in("course_id", [...courseIds])
+          : { data: [] };
+        const availableLectureIds = new Set(
+          (publishedLectures ?? [])
+            .filter((lecture) => courseEntitlementIds.has(lecture.course_id) || lectureIds.includes(lecture.id))
+            .map((lecture) => lecture.id),
+        );
+        const completedLectureIds = new Set((progressRows ?? []).filter((row) => row.completed_at).map((row) => row.lecture_id));
+        const accessibleLecturesByCourse = new Map<string, string[]>();
+        (publishedLectures ?? []).forEach((lecture) => {
+          if (!availableLectureIds.has(lecture.id)) return;
+          const ids = accessibleLecturesByCourse.get(lecture.course_id) ?? [];
+          ids.push(lecture.id);
+          accessibleLecturesByCourse.set(lecture.course_id, ids);
+        });
+        accessibleLecturesByCourse.forEach((ids, courseId) => {
+          const completed = ids.filter((id) => completedLectureIds.has(id)).length;
+          courseProgressById.set(courseId, Math.round(completed * 100 / ids.length));
+        });
         if (!cancelled) {
           setActiveCourseIds([...courseIds]);
           const rows = progressRows ?? [];
@@ -155,7 +178,7 @@ export default function Home() {
         teacher: "Verified iLearn teacher",
         initials: "IL",
         color: colorByIndex[index % colorByIndex.length],
-        progress: 0,
+        progress: courseProgressById.get(row.id) ?? 0,
         next: row.delivery_type === "live_only" ? "See upcoming sessions" : "Start the first lesson",
         lessons: row.delivery_type === "live_only" ? "Live course" : "Course available",
         rating: "New",
@@ -164,7 +187,7 @@ export default function Home() {
 
     void loadWorkspace();
     return () => { cancelled = true; };
-  }, []);
+  }, [workspaceRefresh]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -268,7 +291,7 @@ export default function Home() {
         </header>
 
         <div className="page-content">
-          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => setLearningCourseId("")} /> : activeNav === "Calendar" ? (
+          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} /> : activeNav === "Calendar" ? (
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
@@ -328,7 +351,15 @@ export default function Home() {
                 </div>
                 <div className="course-grid">
                   {visibleCourses.map((course) => <CourseCard key={course.id} course={course} onOpen={() => setActiveCourse(course)} />)}
-                  {visibleCourses.length === 0 && <div className="empty-state">No courses match “{query}”. Try another search.</div>}
+                  {visibleCourses.length === 0 && <div className="empty-state">
+                    {query
+                      ? `No courses match “${query}”. Try another search.`
+                      : activeNav === "Explore courses"
+                        ? "No published courses are available yet. Check back soon."
+                        : activeNav === "My learning"
+                          ? <>You don’t have an active course yet. <button className="text-link" onClick={() => setActiveNav("Explore courses")}>Browse courses <ArrowRight size={15} /></button></>
+                          : "Your courses will appear here after they are published or you enroll."}
+                  </div>}
                 </div>
               </section>
             </>
