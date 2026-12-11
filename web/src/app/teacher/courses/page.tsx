@@ -1,0 +1,178 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, Plus, ShieldCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+type CourseRow = {
+  id: string;
+  title: string;
+  subject: string;
+  delivery_type: "recorded" | "live_only" | "hybrid";
+  status: "draft" | "published" | "archived";
+  course_price: number;
+  starts_at: string;
+  ends_at: string;
+};
+
+export default function TeacherCoursesPage() {
+  const [courses, setCourses] = useState<CourseRow[]>([]);
+  const [role, setRole] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState("");
+  const [curriculum, setCurriculum] = useState("");
+  const [grade, setGrade] = useState("");
+  const [description, setDescription] = useState("");
+  const [deliveryType, setDeliveryType] = useState<"recorded" | "live_only" | "hybrid">("recorded");
+  const [price, setPrice] = useState("0");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+
+  async function load() {
+    if (!isSupabaseConfigured()) {
+      setError("Connect Supabase before managing courses.");
+      setLoading(false);
+      return;
+    }
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setError("Sign in with your teacher account to continue.");
+      setLoading(false);
+      return;
+    }
+    const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+    if (profileError) setError(profileError.message);
+    setRole(profile?.role ?? "");
+    if (profile?.role !== "teacher" && profile?.role !== "admin") {
+      setLoading(false);
+      return;
+    }
+    const { data, error: courseError } = await supabase.from("courses")
+      .select("id, title, subject, delivery_type, status, course_price, starts_at, ends_at")
+      .eq("teacher_id", user.id)
+      .order("created_at", { ascending: false });
+    if (courseError) setError(courseError.message);
+    else setCourses((data ?? []) as CourseRow[]);
+    setLoading(false);
+  }
+
+  useEffect(() => { void Promise.resolve().then(load); }, []);
+
+  async function createCourse(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (!isSupabaseConfigured()) {
+      setError("Connect Supabase before creating a course.");
+      return;
+    }
+    const start = new Date(startsAt);
+    const end = new Date(endsAt);
+    const amount = Number(price);
+    if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+      setError("Enter a valid non-negative price and a course end date after its start date.");
+      return;
+    }
+    setBusy(true);
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setBusy(false);
+      setError("Sign in with your teacher account to continue.");
+      return;
+    }
+    const { error: insertError } = await supabase.from("courses").insert({
+      teacher_id: user.id,
+      title,
+      subject,
+      curriculum,
+      grade,
+      description,
+      delivery_type: deliveryType,
+      course_price: amount,
+      starts_at: start.toISOString(),
+      ends_at: end.toISOString(),
+      status: "draft",
+    });
+    setBusy(false);
+    if (insertError) {
+      setError(insertError.message);
+      return;
+    }
+    setNotice("Draft course created.");
+    setTitle("");
+    setDescription("");
+    await load();
+  }
+
+  async function publishCourse(courseId: string) {
+    setError("");
+    setNotice("");
+    setBusy(true);
+    const supabase = createClient();
+    const { error: updateError } = await supabase.from("courses").update({ status: "published" }).eq("id", courseId);
+    setBusy(false);
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setNotice("Course published to the catalog.");
+    await load();
+  }
+
+  return <main className="simple-page">
+    <header className="simple-header">
+      <Link className="brand" href="/"><span className="brand-mark"><BookOpenCheck size={21} /></span><span>iLearn<span className="brand-dot">.</span></span></Link>
+      <Link className="text-link" href="/"><ArrowLeft size={14} /> Back to learning space</Link>
+    </header>
+    <section className="teacher-page-content">
+      <span className="eyebrow"><ShieldCheck size={14} /> TEACHER WORKSPACE</span>
+      <h1>Your courses</h1>
+      <p className="application-intro">Create a course, then publish it for students after you finish preparing its content.</p>
+      {notice && <p className="admin-notice" role="status">{notice}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!loading && role !== "teacher" && role !== "admin" && <div className="application-card"><h2>Teacher access required</h2><p>Submit your credentials first. An administrator must verify your teacher account before you can create or publish courses.</p><Link className="primary-button" href="/teacher/apply">Apply to teach <ArrowRight size={15} /></Link></div>}
+      {(role === "teacher" || role === "admin") && <>
+        <div className="teacher-course-list">
+          <h2>Course catalog entries</h2>
+          {courses.length === 0 && <div className="empty-state">You haven’t created a course yet.</div>}
+          {courses.map((course) => <article className="review-card" key={course.id}>
+            <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
+            <p>EGP {Number(course.course_price).toFixed(2)} · {new Date(course.starts_at).toLocaleDateString()} – {new Date(course.ends_at).toLocaleDateString()}</p><Link className="text-link" href={"/teacher/courses/" + course.id}>Manage content <ArrowRight size={14} /></Link>
+            {course.status === "draft" && <button className="primary-button" disabled={busy} onClick={() => void publishCourse(course.id)}>Publish course <ArrowRight size={15} /></button>}
+          </article>)}
+        </div>
+        <form className="application-card teacher-course-form" onSubmit={createCourse}>
+          <span className="eyebrow"><Plus size={14} /> COURSE SETUP</span>
+          <h2>Create a course draft</h2>
+          <label>Course title<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+          <label>Description<textarea required maxLength={4000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+          <div className="application-two-col">
+            <label>Subject<input required maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
+            <label>Curriculum<input required maxLength={100} value={curriculum} onChange={(event) => setCurriculum(event.target.value)} /></label>
+          </div>
+          <div className="application-two-col">
+            <label>Grade<input required maxLength={40} value={grade} onChange={(event) => setGrade(event.target.value)} /></label>
+            <label>Delivery type<select value={deliveryType} onChange={(event) => setDeliveryType(event.target.value as typeof deliveryType)}><option value="recorded">Recorded</option><option value="live_only">Live only</option><option value="hybrid">Hybrid</option></select></label>
+          </div>
+          <div className="application-two-col">
+            <label>Full course price (EGP)<input type="number" min="0" step="0.01" required value={price} onChange={(event) => setPrice(event.target.value)} /></label>
+            <span className="simulation-note">Payments are simulated for this MVP. No card details are collected.</span>
+          </div>
+          <div className="application-two-col">
+            <label>Course starts<input type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></label>
+            <label>Course ends<input type="datetime-local" required value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
+          </div>
+          <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save course draft"} <ArrowRight size={15} /></button>
+        </form>
+      </>}
+    </section>
+  </main>;
+}
