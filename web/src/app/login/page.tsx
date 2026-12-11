@@ -6,6 +6,7 @@ import { FormEvent, useState } from "react";
 import { GraduationCap, LockKeyhole, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { safeInternalRedirect } from "@/lib/safe-redirect";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function LoginPage() {
       setErrorMessage(error.message);
       return;
     }
-    router.replace(new URL(window.location.href).searchParams.get("next") || "/");
+    router.replace(safeInternalRedirect(new URL(window.location.href).searchParams.get("next"), "/"));
     router.refresh();
   }
 
