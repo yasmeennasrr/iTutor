@@ -68,6 +68,7 @@ export default function Home() {
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
+  const [catalogLoadError, setCatalogLoadError] = useState("");
   const [activeCourseIds, setActiveCourseIds] = useState<string[] | null>(null);
   const [progressPercent, setProgressPercent] = useState(0);
   const [studyHours, setStudyHours] = useState(0);
@@ -82,7 +83,10 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured()) {
+      setCatalogLoadError("Supabase is not connected, so course data cannot be loaded.");
+      return;
+    }
     let cancelled = false;
 
     async function loadWorkspace() {
@@ -142,8 +146,10 @@ export default function Home() {
       if (cancelled) return;
       if (error) {
         setCourseData([]);
+        setCatalogLoadError("We couldn’t load the course catalog from Supabase. Check the connection and try again.");
         return;
       }
+      setCatalogLoadError("");
       const colorByIndex = ["violet", "mint", "peach"];
       setCourseData((catalog ?? []).map((row: { id: string; teacher_id: string; title: string; subject: string; grade: string; delivery_type: "recorded" | "live_only" | "hybrid"; course_price: number }, index: number) => ({
         id: row.id,
@@ -312,6 +318,10 @@ export default function Home() {
               </section>
 
               <section className="courses-section">
+                {catalogLoadError && <div className="form-error" role="alert">
+                  <span>{catalogLoadError}</span>
+                  <button className="text-link" onClick={() => window.location.reload()}>Try again</button>
+                </div>}
                 <div className="section-heading">
                   <div><div className="section-kicker">{activeNav === "Explore courses" ? "FIND YOUR NEXT CLASS" : "KEEP THE MOMENTUM"}</div><h2>{activeNav === "Explore courses" ? "Explore courses" : "Your courses"}</h2></div>
                   <button className="text-link" onClick={() => setActiveNav(activeNav === "Explore courses" ? "My learning" : "Explore courses")}>{activeNav === "Explore courses" ? "My learning" : "View all courses"} <ArrowRight size={15} /></button>
