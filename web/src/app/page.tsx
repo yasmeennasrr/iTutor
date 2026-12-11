@@ -121,6 +121,7 @@ export default function Home() {
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
         if (!cancelled && profile?.role) setAccountRole(profile.role);
         if (profile?.role === "teacher") { router.replace("/teacher/dashboard"); return; }
+        if (user.user_metadata?.signup_persona === "teacher") { router.replace("/teacher/apply"); return; }
 
         const { data: entitlements } = await supabase
           .from("entitlements")
