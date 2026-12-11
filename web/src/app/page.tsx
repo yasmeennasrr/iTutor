@@ -68,7 +68,9 @@ export default function Home() {
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
-  const [catalogLoadError, setCatalogLoadError] = useState("");
+  const [catalogLoadError, setCatalogLoadError] = useState(() =>
+    isSupabaseConfigured() ? "" : "Supabase is not connected, so course data cannot be loaded.",
+  );
   const [activeCourseIds, setActiveCourseIds] = useState<string[] | null>(null);
   const [progressPercent, setProgressPercent] = useState(0);
   const [studyHours, setStudyHours] = useState(0);
@@ -83,10 +85,7 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setCatalogLoadError("Supabase is not connected, so course data cannot be loaded.");
-      return;
-    }
+    if (!isSupabaseConfigured()) return;
     let cancelled = false;
 
     async function loadWorkspace() {
