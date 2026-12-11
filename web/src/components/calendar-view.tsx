@@ -22,6 +22,7 @@ export default function CalendarView() {
   const [selected, setSelected] = useState(() => localDateKey(new Date()));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,7 +30,8 @@ export default function CalendarView() {
       setLoading(true); setMessage("");
       if (!isSupabaseConfigured()) { setMessage("Connect Supabase to view your live sessions."); setLoading(false); return; }
       const supabase = createClient();
-      const { data: auth } = await supabase.auth.getUser();
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) { if (!cancelled) setMessage(authError.message); setEvents([]); setLoading(false); return; }
       if (!auth.user) { setMessage("Sign in to view your calendar."); setEvents([]); setLoading(false); return; }
       const { data: entitlements, error: entitlementsError } = await supabase
         .from("entitlements")
@@ -73,13 +75,20 @@ export default function CalendarView() {
         ids.length ? supabase.from("courses").select("id,title").in("id", ids) : Promise.resolve({ data: [], error: null }),
         data?.length ? supabase.from("live_session_links").select("session_id,meeting_url").in("session_id", data.map((row) => row.id)) : Promise.resolve({ data: [], error: null }),
       ]);
+      if (coursesResult.error || linksResult.error) {
+        if (!cancelled) setMessage(coursesResult.error?.message ?? linksResult.error?.message ?? "We couldn't load course or meeting details.");
+        setLoading(false);
+        return;
+      }
       const courseNames = new Map((coursesResult.data ?? []).map((c) => [c.id, c.title]));
       const meetingUrls = new Map((linksResult.data ?? []).map((l) => [l.session_id, l.meeting_url]));
       if (!cancelled) setEvents((data ?? []).map((row) => ({ ...row, courseTitle: courseNames.get(row.course_id) ?? "Course", meetingUrl: meetingUrls.get(row.id) })));
       setLoading(false);
     }
-    void load(); return () => { cancelled = true; };
-  }, [month]);
+    void load().catch((error: unknown) => {
+      if (!cancelled) { setMessage(error instanceof Error ? error.message : "We couldn't load your calendar."); setEvents([]); setLoading(false); }
+    }); return () => { cancelled = true; };
+  }, [month, retryKey]);
 
   const days = useMemo(() => {
     const firstWeekday = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
@@ -89,6 +98,6 @@ export default function CalendarView() {
   const selectedEvents = events.filter((event) => localDateKey(event.starts_at) === selected);
   function changeMonth(delta: number) { setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1)); }
 
-  return <section className="subpage"><div className="eyebrow"><CalendarDays size={14} /> YOUR SCHEDULE</div><div className="subpage-heading"><div><h1>Calendar</h1><p>Your enrolled live sessions and course meeting links.</p></div><div className="calendar-month-control"><button className="secondary-button" aria-label="Previous month" onClick={() => changeMonth(-1)}><ChevronLeft size={16} /></button><strong>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</strong><button className="secondary-button" aria-label="Next month" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button></div></div>{message && <p className="admin-notice" role="status">{message}</p>}<div className="calendar-layout"><div className="calendar-panel"><div className="calendar-month-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <strong key={day}>{day}</strong>)}{days.map((day, index) => { const iso = day ? `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : ""; const count = events.filter((event) => localDateKey(event.starts_at) === iso).length; return <button key={iso || `blank-${index}`} disabled={!day} className={`calendar-month-day ${selected === iso ? "selected" : ""}`} onClick={() => day && setSelected(iso)}>{day}<small>{count ? `${count} session${count > 1 ? "s" : ""}` : ""}</small></button>; })}</div><div className="calendar-agenda"><div className="agenda-date"><span>{new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span><span>{selectedEvents.length} sessions</span></div>{loading ? <p>Loading calendar…</p> : selectedEvents.length ? selectedEvents.map((event) => <div className="agenda-item" key={event.id}><span className="agenda-time">{new Date(event.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span><span className="agenda-line violet-line" /><span className="agenda-event"><strong>{event.title}</strong><small>{event.courseTitle} · {new Date(event.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></span>{event.meetingUrl && new Date(event.starts_at) <= new Date() && new Date(event.ends_at) > new Date() && <a className="icon-button" href={event.meetingUrl} target="_blank" rel="noreferrer" aria-label="Join live session"><ArrowRight size={16} /></a>}</div>) : <p className="calendar-empty">No enrolled sessions scheduled for this day.</p>}</div></div><aside className="calendar-side"><div className="section-kicker">NEXT SESSIONS</div>{events.filter((event) => new Date(event.starts_at) >= new Date()).slice(0, 5).map((event) => <button className="deadline-item calendar-upcoming" key={event.id} onClick={() => setSelected(localDateKey(event.starts_at))}><span className="deadline-date">{new Date(event.starts_at).getDate()}<br /><small>{new Date(event.starts_at).toLocaleDateString(undefined, { month: "short" }).toUpperCase()}</small></span><span><strong>{event.title}</strong><small>{event.courseTitle} · {new Date(event.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></span></button>)}{events.length === 0 && <p className="calendar-empty">Upcoming enrolled sessions will appear here.</p>}</aside></div></section>;
+  return <section className="subpage"><div className="eyebrow"><CalendarDays size={14} /> YOUR SCHEDULE</div><div className="subpage-heading"><div><h1>Calendar</h1><p>Your enrolled live sessions and course meeting links.</p></div><div className="calendar-month-control"><button className="secondary-button" aria-label="Previous month" onClick={() => changeMonth(-1)}><ChevronLeft size={16} /></button><strong>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</strong><button className="secondary-button" aria-label="Next month" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button></div></div>{message && <p className="admin-notice" role="status">{message} <button type="button" className="text-link" onClick={() => setRetryKey((key) => key + 1)}>Retry</button></p>}<div className="calendar-layout"><div className="calendar-panel"><div className="calendar-month-grid">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <strong key={day}>{day}</strong>)}{days.map((day, index) => { const iso = day ? `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : ""; const count = events.filter((event) => localDateKey(event.starts_at) === iso).length; return <button key={iso || `blank-${index}`} disabled={!day} className={`calendar-month-day ${selected === iso ? "selected" : ""}`} onClick={() => day && setSelected(iso)}>{day}<small>{count ? `${count} session${count > 1 ? "s" : ""}` : ""}</small></button>; })}</div><div className="calendar-agenda"><div className="agenda-date"><span>{new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span><span>{selectedEvents.length} sessions</span></div>{loading ? <p>Loading calendar…</p> : selectedEvents.length ? selectedEvents.map((event) => <div className="agenda-item" key={event.id}><span className="agenda-time">{new Date(event.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span><span className="agenda-line violet-line" /><span className="agenda-event"><strong>{event.title}</strong><small>{event.courseTitle} · {new Date(event.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></span>{event.meetingUrl && new Date(event.starts_at) <= new Date() && new Date(event.ends_at) > new Date() && <a className="icon-button" href={event.meetingUrl} target="_blank" rel="noreferrer" aria-label="Join live session"><ArrowRight size={16} /></a>}</div>) : <p className="calendar-empty">No enrolled sessions scheduled for this day.</p>}</div></div><aside className="calendar-side"><div className="section-kicker">NEXT SESSIONS</div>{events.filter((event) => new Date(event.starts_at) >= new Date()).slice(0, 5).map((event) => <button className="deadline-item calendar-upcoming" key={event.id} onClick={() => setSelected(localDateKey(event.starts_at))}><span className="deadline-date">{new Date(event.starts_at).getDate()}<br /><small>{new Date(event.starts_at).toLocaleDateString(undefined, { month: "short" }).toUpperCase()}</small></span><span><strong>{event.title}</strong><small>{event.courseTitle} · {new Date(event.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></span></button>)}{events.length === 0 && <p className="calendar-empty">Upcoming enrolled sessions will appear here.</p>}</aside></div></section>;
 }
 

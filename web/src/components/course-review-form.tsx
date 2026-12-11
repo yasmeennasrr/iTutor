@@ -14,20 +14,35 @@ export default function CourseReviewForm({ courseId }: { courseId: string }) {
   const [approved, setApproved] = useState<Review[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [retryKey, setRetryKey] = useState(0);
   useEffect(() => {
-    void Promise.resolve().then(async () => {
-      if (!isSupabaseConfigured()) return;
-      const db = createClient(); const { data: { user } } = await db.auth.getUser();
-      if (!user) return;
-      setUserId(user.id);
-      const [mine, publicReviews] = await Promise.all([
-        db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("student_id", user.id).maybeSingle(),
-        db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("moderation_status", "approved").order("created_at", { ascending: false }).limit(10),
-      ]);
-      if (mine.data) { setOwnReview(mine.data as Review); setRating(String(mine.data.rating)); setBody(mine.data.body); }
-      setApproved((publicReviews.data ?? []) as Review[]);
-    });
-  }, [courseId]);
+    let cancelled = false;
+    async function load() {
+      setLoading(true); setMessage("");
+      try {
+        if (!isSupabaseConfigured()) { setMessage("Connect Supabase to view and submit reviews."); return; }
+        const db = createClient();
+        const { data: auth, error: authError } = await db.auth.getUser();
+        if (authError) throw authError;
+        if (!auth.user) { setUserId(""); setOwnReview(null); setApproved([]); return; }
+        setUserId(auth.user.id);
+        const [mine, publicReviews] = await Promise.all([
+          db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("student_id", auth.user.id).maybeSingle(),
+          db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("moderation_status", "approved").order("created_at", { ascending: false }).limit(10),
+        ]);
+        if (mine.error) throw mine.error;
+        if (publicReviews.error) throw publicReviews.error;
+        if (cancelled) return;
+        if (mine.data) { setOwnReview(mine.data as Review); setRating(String(mine.data.rating)); setBody(mine.data.body); }
+        else setOwnReview(null);
+        setApproved((publicReviews.data ?? []) as Review[]);
+      } catch (error) {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "We couldn't load reviews.");
+      } finally { if (!cancelled) setLoading(false); }
+    }
+    void load(); return () => { cancelled = true; };
+  }, [courseId, retryKey]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!userId) { setMessage("Sign in with an enrolled student account to leave a review."); return; }
     setBusy(true); setMessage("");
@@ -37,5 +52,5 @@ export default function CourseReviewForm({ courseId }: { courseId: string }) {
     setOwnReview({ rating: Number(rating), body: body.trim(), moderation_status: "pending", created_at: new Date().toISOString() });
     setMessage("Your review was submitted for moderation.");
   }
-  return <section className="course-reviews"><h2><Star size={17} /> Course reviews</h2>{approved.length ? approved.map((review, index) => <article className="public-review" key={`${review.created_at}-${index}`}><strong>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</strong><p>{review.body || "No written comment."}</p><small>{new Date(review.created_at).toLocaleDateString()}</small></article>) : <p className="support-empty">No approved student reviews yet.</p>}{ownReview ? <div className="review-submitted"><strong>Your review · {ownReview.rating}/5</strong><p>{ownReview.body || "No written comment."}</p><small>Status: {ownReview.moderation_status.replace("_", " ")}</small></div> : <form className="course-review-form" onSubmit={submit}><h3>Share your course experience</h3><label>Rating<select value={rating} onChange={(event) => setRating(event.target.value)}>{[5, 4, 3, 2, 1].map((score) => <option key={score} value={score}>{score} out of 5 stars</option>)}</select></label><label>Comment<textarea maxLength={1600} rows={3} value={body} onChange={(event) => setBody(event.target.value)} placeholder="What helped you in this course?" /></label>{message && <p className={message.includes("submitted") ? "success-message" : "form-error"} role="status">{message}</p>}<button className="primary-button" disabled={busy}>{busy ? "Submitting…" : "Submit review"}</button></form>}</section>;
+  return <section className="course-reviews"><h2><Star size={17} /> Course reviews</h2>{loading ? <p>Loading reviews…</p> : <>{message && <p className="form-error" role="alert">{message} <button type="button" className="text-link" onClick={() => setRetryKey((key) => key + 1)}>Retry</button></p>}{approved.length ? approved.map((review, index) => <article className="public-review" key={`${review.created_at}-${index}`}><strong>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</strong><p>{review.body || "No written comment."}</p><small>{new Date(review.created_at).toLocaleDateString()}</small></article>) : !message && <p className="support-empty">No approved student reviews yet.</p>}{ownReview ? <div className="review-submitted"><strong>Your review · {ownReview.rating}/5</strong><p>{ownReview.body || "No written comment."}</p><small>Status: {ownReview.moderation_status.replace("_", " ")}</small></div> : <form className="course-review-form" onSubmit={submit}><h3>Share your course experience</h3><label>Rating<select value={rating} onChange={(event) => setRating(event.target.value)}>{[5, 4, 3, 2, 1].map((score) => <option key={score} value={score}>{score} out of 5 stars</option>)}</select></label><label>Comment<textarea maxLength={1600} rows={3} value={body} onChange={(event) => setBody(event.target.value)} placeholder="What helped you in this course?" /></label>{message && !message.includes("Connect Supabase") && <p className={message.includes("submitted") ? "success-message" : "form-error"} role="status">{message}</p>}<button className="primary-button" disabled={busy || !userId}>{busy ? "Submitting…" : "Submit review"}</button></form>}</>}</section>;
 }
