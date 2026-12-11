@@ -10,19 +10,30 @@ import { canAccessLiveSession } from "@/lib/learning-rules";
 type Lesson = { id: string; title: string; description: string; sequence_number: number; completion_window_hours: number; ends_at: string; video_url?: string; watched_seconds: number; video_duration_seconds: number; completed_at?: string; deadline?: string };
 type LiveSession = { id: string; title: string; starts_at: string; ends_at: string; meeting_url?: string };
 export default function CourseLearningView({ courseId, onBack }: { courseId: string; onBack: () => void }) {
-  const [title, setTitle] = useState(""); const [subject, setSubject] = useState(""); const [lessons, setLessons] = useState<Lesson[]>([]); const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]); const [isLiveOnly, setIsLiveOnly] = useState(false); const [currentTime, setCurrentTime] = useState(0); const [selectedId, setSelectedId] = useState(""); const [message, setMessage] = useState(""); const [loading, setLoading] = useState(true); const [access, setAccess] = useState(false); const saved = useRef(0);
+  const [title, setTitle] = useState(""); const [subject, setSubject] = useState(""); const [lessons, setLessons] = useState<Lesson[]>([]); const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]); const [isLiveOnly, setIsLiveOnly] = useState(false); const [currentTime, setCurrentTime] = useState(0); const [selectedId, setSelectedId] = useState(""); const [message, setMessage] = useState(""); const [loading, setLoading] = useState(true); const [access, setAccess] = useState(false); const [retryCount, setRetryCount] = useState(0); const saved = useRef(0);
   const selected = lessons.find((lesson) => lesson.id === selectedId) ?? lessons[0];
   const load = useCallback(async () => {
+    setLoading(true);
+    setMessage("");
     if (!isSupabaseConfigured()) { setMessage("Connect Supabase to open course content."); setLoading(false); return; }
-    const db = createClient(); const { data: { user } } = await db.auth.getUser();
-    if (!user) { setMessage("Sign in to open your course."); setLoading(false); return; }
-    const [{ data: c }, { data: entitlement }, { data: sessionRows }] = await Promise.all([
+    const db = createClient(); const { data: authData, error: authError } = await db.auth.getUser();
+    const user = authData.user;
+    if (authError) { setAccess(false); setMessage(authError.message); setLoading(false); return; }
+    if (!user) { setAccess(false); setMessage("Sign in to open your course."); setLoading(false); return; }
+    const [courseResult, entitlementResult, sessionResult] = await Promise.all([
       db.from("courses").select("title,subject,ends_at,delivery_type").eq("id", courseId).maybeSingle(),
       db.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", courseId).is("revoked_at", null).limit(1),
       db.from("live_sessions").select("id,title,starts_at,ends_at").eq("course_id", courseId).eq("status", "scheduled").order("starts_at"),
     ]);
+    const initialError = courseResult.error ?? entitlementResult.error ?? sessionResult.error;
+    if (initialError) { setAccess(false); setMessage(initialError.message); setLoading(false); return; }
+    const c = courseResult.data;
+    const entitlement = entitlementResult.data;
+    const sessionRows = sessionResult.data;
     const sessionIds = (sessionRows ?? []).map((row) => row.id);
-    const { data: sessionAccess } = sessionIds.length ? await db.from("entitlements").select("live_session_id").eq("student_id", user.id).is("revoked_at", null).in("live_session_id", sessionIds) : { data: [] };
+    const sessionAccessResult = sessionIds.length ? await db.from("entitlements").select("live_session_id").eq("student_id", user.id).is("revoked_at", null).in("live_session_id", sessionIds) : { data: [], error: null };
+    if (sessionAccessResult.error) { setAccess(false); setMessage(sessionAccessResult.error.message); setLoading(false); return; }
+    const sessionAccess = sessionAccessResult.data;
     const courseAccess = Boolean(entitlement?.length);
     const entitledSessions = (sessionRows ?? []).filter((session) =>
       canAccessLiveSession({
@@ -36,7 +47,7 @@ export default function CourseLearningView({ courseId, onBack }: { courseId: str
     if (c?.delivery_type === "live_only") {
       if (entitledSessions.length) {
         const { data: links, error: linksError } = await db.from("live_session_links").select("session_id,meeting_url").in("session_id", entitledSessions.map((session) => session.id));
-        if (linksError) setMessage(linksError.message);
+        if (linksError) { setAccess(false); setMessage(linksError.message); }
         const linkBySession = new Map((links ?? []).map((link) => [link.session_id, link.meeting_url]));
         setLiveSessions(entitledSessions.map((session) => ({ ...session, meeting_url: linkBySession.get(session.id) })));
       } else {
@@ -47,17 +58,21 @@ export default function CourseLearningView({ courseId, onBack }: { courseId: str
     }
     if (!courseAccess) { setLoading(false); return; }
     const { data: rows, error } = await db.from("lectures").select("id,title,description,sequence_number,completion_window_hours,published_at").eq("course_id", courseId).eq("status", "published").order("sequence_number");
-    if (error) setMessage(error.message);
+    if (error) { setAccess(false); setMessage(error.message); setLoading(false); return; }
     const ids = (rows ?? []).map((row) => row.id);
     const [assets, progress] = await Promise.all([
-      ids.length ? db.from("lecture_assets").select("lecture_id,video_url").in("lecture_id", ids) : Promise.resolve({ data: [] }),
-      ids.length ? db.from("learning_progress").select("lecture_id,watched_seconds,video_duration_seconds,completed_at").in("lecture_id", ids) : Promise.resolve({ data: [] }),
+      ids.length ? db.from("lecture_assets").select("lecture_id,video_url").in("lecture_id", ids) : Promise.resolve({ data: [], error: null }),
+      ids.length ? db.from("learning_progress").select("lecture_id,watched_seconds,video_duration_seconds,completed_at").in("lecture_id", ids) : Promise.resolve({ data: [], error: null }),
     ]);
+    const contentError = assets.error ?? progress.error;
+    if (contentError) { setAccess(false); setMessage(contentError.message); setLoading(false); return; }
     const deadlineRows = await Promise.all(ids.map(async (id) => ({ id, result: await db.rpc("lecture_deadline", { p_student_id: user.id, p_lecture_id: id }) })));
+    const deadlineError = deadlineRows.find((row) => row.result.error)?.result.error;
+    if (deadlineError) { setAccess(false); setMessage(deadlineError.message); setLoading(false); return; }
     const am = new Map((assets.data ?? []).map((r) => [r.lecture_id, r])); const pm = new Map((progress.data ?? []).map((r) => [r.lecture_id, r])); const dm = new Map(deadlineRows.map((r) => [r.id, r.result.data]));
     setLessons((rows ?? []).map((row) => ({ ...row, ...am.get(row.id), ...(pm.get(row.id) ?? {}), deadline: dm.get(row.id), ends_at: c?.ends_at ?? "" })) as Lesson[]); setLoading(false);
   }, [courseId]);
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load, retryCount]);
   useEffect(() => {
     const updateTime = () => setCurrentTime(Date.now());
     const initial = window.setTimeout(updateTime, 0);
@@ -70,8 +85,8 @@ export default function CourseLearningView({ courseId, onBack }: { courseId: str
     if (error) setMessage(error.message); else setLessons((items) => items.map((item) => item.id === selected.id ? { ...item, watched_seconds: Math.max(item.watched_seconds, Math.floor(time)), video_duration_seconds: Math.floor(duration), completed_at: time / duration >= .75 ? item.completed_at ?? new Date().toISOString() : item.completed_at } : item));
   }
   if (loading) return <section className="subpage">Loading your course…</section>;
+  if (!access && message) return <section className="subpage"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> Back to courses</button><h1>{title}</h1><p className="form-error" role="alert">{message}</p><button className="secondary-button" onClick={() => setRetryCount((count) => count + 1)}>Try again <ArrowRight size={15} /></button></section>;
   if (!access) return <section className="subpage"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> Back to courses</button><h1>{title}</h1><p>This account does not have course access. Find the course in Explore courses to purchase access.</p>{message && <p className="form-error">{message}</p>}</section>;
   if (isLiveOnly) return <section className="subpage learning-page-content"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> My learning</button><span className="eyebrow">{subject}</span><h1>{title}</h1><p>Sessions included with your purchase appear here. The meeting link becomes available while a session is in progress.</p>{message && <p className="form-error" role="alert">{message}</p>}<div className="live-session-list">{liveSessions.map((session) => { const startsAt = new Date(session.starts_at); const endsAt = new Date(session.ends_at); const canJoin = currentTime > 0 && Boolean(session.meeting_url) && startsAt.getTime() <= currentTime && endsAt.getTime() > currentTime; return <article className="live-session-card" key={session.id}><div className="live-session-details"><span className="calendar-icon"><CalendarDays size={18} /></span><div><h2>{session.title}</h2><p><Clock3 size={14} /> {startsAt.toLocaleString()} – {endsAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p></div></div>{canJoin ? <a className="primary-button" href={session.meeting_url} target="_blank" rel="noreferrer">Join live session <ArrowRight size={15} /></a> : <span className="session-join-note">{session.meeting_url ? "Join link available during the session" : "The teacher has not added a meeting link yet"}</span>}</article>; })}{liveSessions.length === 0 && <div className="empty-state">No purchased live sessions are currently scheduled.</div>}</div></section>;
   return <section className="subpage learning-page-content"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> My learning</button><div className="learning-layout"><section className="learning-main"><span className="eyebrow">{subject}</span><h1>{title}</h1>{message && <p className="form-error" role="alert">{message}</p>}{selected ? <><div className="video-stage">{selected.video_url ? <video key={selected.id} controls playsInline src={selected.video_url} onLoadedMetadata={(e) => { e.currentTarget.currentTime = Math.min(selected.watched_seconds, e.currentTarget.duration || 0); saved.current = selected.watched_seconds; }} onTimeUpdate={(e) => void save(e.currentTarget.currentTime, e.currentTarget.duration)} onEnded={(e) => void save(e.currentTarget.duration, e.currentTarget.duration, true)} /> : <div className="video-empty">Video not added yet</div>}</div><h2>{selected.sequence_number}. {selected.title}</h2><p>{selected.description}</p><p className="lesson-deadline"><Clock3 size={16} /> Complete by {selected.deadline ? new Date(selected.deadline).toLocaleString() : new Date(selected.ends_at).toLocaleString()} · 75% watched completes the lesson</p></> : <div className="empty-state">No lessons have been published for this course.</div>}</section><aside className="learning-sidebar"><h2>Course content</h2>{lessons.map((lesson) => <button className={`lesson-item ${selected?.id === lesson.id ? "lesson-item-active" : ""}`} key={lesson.id} onClick={() => { setSelectedId(lesson.id); saved.current = lesson.watched_seconds; }}><span className="lesson-status">{lesson.completed_at ? <Check size={15} /> : lesson.sequence_number}</span><span><strong>{lesson.title}</strong><small>{lesson.completed_at ? "Completed" : lesson.watched_seconds ? "In progress" : `${lesson.completion_window_hours}h to complete`}</small></span></button>)}</aside></div><CourseReviewForm courseId={courseId} /></section>;
 }
-
