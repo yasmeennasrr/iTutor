@@ -391,12 +391,15 @@ function StatCard({ label, value, note, icon, tone }: { label: string; value: st
 }
 
 function CourseCard({ course, onOpen }: { course: Course; onOpen: () => void }) {
+  const subject = course.subject.toLowerCase();
+  const isMath = subject.includes("math");
+  const isBiology = subject.includes("biology");
   return (
     <article className="course-card">
       <button className={`course-cover cover-${course.color}`} onClick={onOpen} aria-label={`Open ${course.title}`}>
         <span className="cover-chip">{course.subject.split(" · ")[1]}</span>
-        <span className="cover-symbol">{course.id === "math" ? "∫" : course.id === "biology" ? "◉" : "↗"}</span>
-        <span className="cover-label">{course.id === "math" ? "MATHEMATICS" : course.id === "biology" ? "LIFE SCIENCE" : "PHYSICS"}</span>
+        <span className="cover-symbol">{isMath ? "∫" : isBiology ? "◉" : "↗"}</span>
+        <span className="cover-label">{isMath ? "MATHEMATICS" : isBiology ? "LIFE SCIENCE" : subject.split(" · ")[0].toUpperCase()}</span>
       </button>
       <div className="course-card-body">
         <div className="course-title-row"><div><span className="course-subject">{course.subject}</span><h3>{course.title}</h3></div><span className="rating"><Star size={13} fill="currentColor" /> {course.rating}</span></div>
