@@ -10,7 +10,6 @@ import {
   CalendarDays,
   Check,
 
-  ChevronLeft,
   ChevronRight,
   CircleHelp,
   Clock3,
@@ -24,7 +23,6 @@ import {
   Search,
   Sparkles,
   Star,
-  Video,
   X,
   Zap,
 } from "lucide-react";
@@ -32,6 +30,10 @@ import { useEffect, useMemo, useState } from "react";
 
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import CalendarView from "@/components/calendar-view";
+import AssessmentView from "@/components/assessment-view";
+import ProfileView from "@/components/profile-view";
+import CourseLearningView from "@/components/course-learning-view";
 
 type Course = {
   id: string;
@@ -48,6 +50,8 @@ type Course = {
   deliveryType?: "recorded" | "live_only" | "hybrid";
   price?: number;
 };
+type NotificationItem = { id: string; title: string; body: string; href: string | null; read_at: string | null };
+type StudentSupportRequest = { id: string; course_id: string; subject: string; message: string; status: string; created_at: string; courseTitle?: string };
 
 const courses: Course[] = [];
 
@@ -60,6 +64,7 @@ const navigation = [
 ];
 
 export default function Home() {
+  const router = useRouter();
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
@@ -68,7 +73,10 @@ export default function Home() {
   const [studyHours, setStudyHours] = useState(0);
   const [completedLessons, setCompletedLessons] = useState(0);
   const [profileName, setProfileName] = useState("Student");
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
+  const [learningCourseId, setLearningCourseId] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -81,6 +89,9 @@ export default function Home() {
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
       if (user) {
+        if (!cancelled) setIsSignedIn(true);
+        const { data: notificationRows } = await supabase.from("notifications").select("id,title,body,href,read_at").order("created_at", { ascending: false }).limit(5);
+        if (!cancelled) setNotifications(notificationRows ?? []);
         const { data: profile } = await supabase
           .from("profiles")
           .select("full_name, role")
@@ -187,7 +198,6 @@ export default function Home() {
             >
               <Icon size={18} strokeWidth={1.8} />
               <span>{label}</span>
-              {label === "Calendar" && <span className="nav-count">2</span>}
             </button>
           ))}
         </nav>
@@ -197,8 +207,8 @@ export default function Home() {
           <button className="nav-item" onClick={() => setActiveNav("Support")}>
             <LifeBuoy size={18} strokeWidth={1.8} /><span>Course support</span>
           </button>
-          <button className="nav-item" onClick={() => setActiveNav("Profile")}>
-            <CircleHelp size={18} strokeWidth={1.8} /><span>Help center</span>
+          <button className={`nav-item ${activeNav === "Profile" ? "nav-item-active" : ""}`} onClick={() => setActiveNav("Profile")}>
+            <CircleHelp size={18} strokeWidth={1.8} /><span>Profile & settings</span>
           </button>
         </nav>
 
@@ -206,13 +216,13 @@ export default function Home() {
           <div className="streak-card">
             <div className="streak-icon"><Zap size={18} fill="currentColor" /></div>
             <div>
-              <strong>4 day streak</strong>
-              <p>You’re building a great habit.</p>
+              <strong>Your study streak</strong>
+              <p>Keep learning to build your streak.</p>
             </div>
             <ArrowDownRight size={16} className="streak-arrow" />
           </div>
           <button className="profile-row" onClick={() => setActiveNav("Profile")}>
-            <span className="avatar avatar-student">AY</span>
+            <span className="avatar avatar-student">{profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="profile-copy"><strong>{profileName}</strong><small>Student account</small></span>
             <MoreHorizontal size={18} className="muted" />
           </button>
@@ -229,7 +239,6 @@ export default function Home() {
             <label className="search-box">
               <Search size={17} />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search courses..." />
-              <kbd>⌘ K</kbd>
             </label>
             <div className="notification-wrap">
               <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setShowNotifications(!showNotifications)}>
@@ -237,23 +246,22 @@ export default function Home() {
               </button>
               {showNotifications && (
                 <div className="notification-popover">
-                  <div className="popover-heading"><strong>Notifications</strong><span>2 new</span></div>
-                  <div className="notification-item"><span className="notification-icon calendar-icon"><Video size={16} /></span><span><strong>Live class in 30 minutes</strong><small>Pure Mathematics · 4:00 PM</small></span></div>
-                  <div className="notification-item"><span className="notification-icon quiz-icon"><Check size={16} /></span><span><strong>Your quiz is ready</strong><small>Cell Biology · 8 questions</small></span></div>
+                  <div className="popover-heading"><strong>Notifications</strong><span>{notifications.filter((item) => !item.read_at).length} unread</span></div>
+                  {notifications.length ? notifications.map((item) => <button className={`notification-item notification-row ${item.read_at ? "" : "notification-unread"}`} key={item.id} onClick={async () => { const { error } = await createSupabaseClient().rpc("mark_notification_read", { p_notification_id: item.id }); if (error) return; setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, read_at: new Date().toISOString() } : row)); if (item.href) router.push(item.href); }}><span className="notification-icon calendar-icon"><Bell size={16} /></span><span><strong>{item.title}</strong><small>{item.body}</small></span></button>) : <p className="notification-empty">No notifications yet.</p>}
                 </div>
               )}
             </div>
-            <button className="avatar avatar-student top-avatar" onClick={() => setActiveNav("Profile")} aria-label="Open profile">AY</button><Link className="header-login" href="/login">Log in</Link><Link className="primary-button header-signup" href="/signup">Sign up</Link><Link className="header-login" href="/teacher/courses">Teacher workspace</Link>
+            <button className="avatar avatar-student top-avatar" onClick={() => setActiveNav("Profile")} aria-label="Open profile">{profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</button>{!isSignedIn && <><Link className="header-login" href="/login">Log in</Link><Link className="primary-button header-signup" href="/signup">Sign up</Link></>}<Link className="header-login" href="/teacher/courses">Teacher workspace</Link>
           </div>
         </header>
 
         <div className="page-content">
-          {activeNav === "Calendar" ? (
+          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => setLearningCourseId("")} /> : activeNav === "Calendar" ? (
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
           ) : activeNav === "Support" ? (
-            <SupportView courses={courseData.filter((course) => Boolean(course.teacherId))} />
+            <SupportView courses={courseData.filter((course) => Boolean(course.teacherId) && Boolean(activeCourseIds?.includes(course.id)))} />
           ) : activeNav === "Profile" ? (
             <ProfileView />
           ) : (
@@ -316,7 +324,7 @@ export default function Home() {
         </div>
       </main>
 
-      {activeCourse && <CourseModal course={activeCourse} onClose={() => setActiveCourse(null)} />}
+      {activeCourse && <CourseModal course={activeCourse} onClose={() => setActiveCourse(null)} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); }} />}
     </div>
   );
 }
@@ -343,19 +351,6 @@ function CourseCard({ course, onOpen }: { course: Course; onOpen: () => void }) 
   );
 }
 
-function CalendarView() {
-  const [selectedDay, setSelectedDay] = useState(11);
-  return <section className="subpage"><div className="eyebrow"><CalendarDays size={14} /> YOUR SCHEDULE</div><div className="subpage-heading"><div><h1>Calendar</h1><p>Keep your classes and study goals in sync.</p></div><button className="secondary-button"><ChevronLeft size={16} /> December 2026 <ChevronRight size={16} /></button></div><div className="calendar-layout"><div className="calendar-panel"><div className="calendar-week"><button className={`calendar-day ${selectedDay === 7 ? "selected" : ""}`} onClick={() => setSelectedDay(7)}><small>MON</small><strong>7</strong></button><button className={`calendar-day ${selectedDay === 8 ? "selected" : ""}`} onClick={() => setSelectedDay(8)}><small>TUE</small><strong>8</strong></button><button className={`calendar-day ${selectedDay === 9 ? "selected" : ""}`} onClick={() => setSelectedDay(9)}><small>WED</small><strong>9</strong></button><button className={`calendar-day ${selectedDay === 10 ? "selected" : ""}`} onClick={() => setSelectedDay(10)}><small>THU</small><strong>10</strong></button><button className={`calendar-day ${selectedDay === 11 ? "selected" : ""}`} onClick={() => setSelectedDay(11)}><small>FRI</small><strong>11</strong></button><button className={`calendar-day ${selectedDay === 12 ? "selected" : ""}`} onClick={() => setSelectedDay(12)}><small>SAT</small><strong>12</strong></button><button className={`calendar-day ${selectedDay === 13 ? "selected" : ""}`} onClick={() => setSelectedDay(13)}><small>SUN</small><strong>13</strong></button></div><div className="calendar-agenda"><div className="agenda-date"><span>Today, December 11</span><span>2 events</span></div><div className="agenda-item"><span className="agenda-time">4:00 PM</span><span className="agenda-line violet-line" /><span className="agenda-event"><strong>Applications of integration</strong><small>Pure Mathematics · Live class</small></span><button className="icon-button"><ArrowRight size={16} /></button></div><div className="agenda-item"><span className="agenda-time">6:30 PM</span><span className="agenda-line mint-line" /><span className="agenda-event"><strong>Cell division review</strong><small>Cell Biology · Study reminder</small></span><button className="icon-button"><ArrowRight size={16} /></button></div></div></div><aside className="calendar-side"><div className="section-kicker">UPCOMING DEADLINES</div><div className="deadline-item"><span className="deadline-date">14<br /><small>DEC</small></span><span><strong>Mechanics quiz</strong><small>Mechanics & Motion</small></span></div><div className="deadline-item"><span className="deadline-date peach-date">17<br /><small>DEC</small></span><span><strong>Cell Biology exam</strong><small>Cell Biology</small></span></div><button className="text-link">See all deadlines <ArrowRight size={15} /></button></aside></div></section>;
-}
-
-function AssessmentView() {
-  return <section className="subpage"><div className="eyebrow"><FileQuestion size={14} /> CHECK YOUR UNDERSTANDING</div><div className="subpage-heading"><div><h1>Quizzes & exams</h1><p>Review your results and keep practicing.</p></div></div><div className="assessment-list"><AssessmentRow title="Mechanics: Forces & motion" course="Mechanics & Motion" status="Due in 3 days" score="" tone="peach" /><AssessmentRow title="Cell structure checkpoint" course="Cell Biology" status="Completed Dec 9" score="88%" tone="mint" /><AssessmentRow title="Integration techniques" course="Pure Mathematics" status="Completed Dec 6" score="92%" tone="violet" /></div></section>;
-}
-
-function AssessmentRow({ title, course, status, score, tone }: { title: string; course: string; status: string; score: string; tone: string }) {
-  return <article className="assessment-row"><span className={`assessment-icon ${tone}`}><FileQuestion size={19} /></span><span className="assessment-title"><strong>{title}</strong><small>{course}</small></span><span className="assessment-status">{status}</span>{score ? <span className="assessment-score">{score}</span> : <button className="primary-button small-button">Start quiz <ArrowRight size={14} /></button>}</article>;
-}
-
 function SupportView({ courses }: { courses: Course[] }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -363,6 +358,22 @@ function SupportView({ courses }: { courses: Course[] }) {
   const [courseId, setCourseId] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const [requests, setRequests] = useState<StudentSupportRequest[]>([]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    void Promise.resolve().then(async () => {
+      const supabase = createSupabaseClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", user.id).order("created_at", { ascending: false });
+      const rows = (data ?? []) as StudentSupportRequest[];
+      const courseIds = [...new Set(rows.map((row) => row.course_id))];
+      const { data: courseRows } = courseIds.length ? await supabase.from("courses").select("id,title").in("id", courseIds) : { data: [] };
+      const names = new Map((courseRows ?? []).map((row) => [row.id, row.title]));
+      setRequests(rows.map((row) => ({ ...row, courseTitle: names.get(row.course_id) ?? "Course" })));
+    });
+  }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -397,16 +408,14 @@ function SupportView({ courses }: { courses: Course[] }) {
       return;
     }
     setSent(true);
+    const { data: saved } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", user.id).order("created_at", { ascending: false });
+    setRequests((saved ?? []) as StudentSupportRequest[]);
   }
 
-  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">There are no live courses to contact yet.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div></section>;
+  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">Enroll in a course before contacting its teacher.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div><div className="support-history"><h2>Your requests</h2>{requests.map((request) => <article className="review-card" key={request.id}><div className="review-card-heading"><span><strong>{request.subject}</strong><small>{request.courseTitle ?? courses.find((course) => course.id === request.course_id)?.title ?? "Course"} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div><p>{request.message}</p></article>)}{!requests.length && <p className="support-empty">Your submitted questions and their status will appear here.</p>}</div></section>;
 }
 
-function ProfileView() {
-  return <section className="subpage"><div className="eyebrow"><GraduationCap size={14} /> YOUR ACCOUNT</div><div className="subpage-heading"><div><h1>Student profile</h1><p>Your learning preferences and account details.</p></div></div><div className="profile-settings"><div className="large-profile"><span className="avatar avatar-student large-avatar">AY</span><div><h2>Aya Youssef</h2><p>Student · Joined September 2026</p></div></div><div className="settings-row"><span><strong>Email address</strong><small>aya.youssef@example.com</small></span><button className="secondary-button">Edit</button></div><div className="settings-row"><span><strong>Curriculum</strong><small>Cambridge International A-Level</small></span><button className="secondary-button">Edit</button></div><div className="settings-row"><span><strong>Subjects</strong><small>Mathematics, Biology, Physics</small></span><button className="secondary-button">Edit</button></div></div></section>;
-}
-
-function CourseModal({ course, onClose }: { course: Course; onClose: () => void }) {
+function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClose: () => void; onOpenCourse: () => void }) {
   const router = useRouter();
   const [sessions, setSessions] = useState<Array<{ id: string; title: string; starts_at: string; session_price: number }>>([]);
   const [selectedSession, setSelectedSession] = useState("");
@@ -414,15 +423,22 @@ function CourseModal({ course, onClose }: { course: Course; onClose: () => void 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [hasAccess, setHasAccess] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured() || course.deliveryType !== "live_only") return;
+    if (!isSupabaseConfigured()) return;
     const supabase = createSupabaseClient();
     void Promise.resolve().then(async () => {
-      const { data } = await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at");
+      const { data: data } = course.deliveryType === "live_only" ? await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at") : { data: [] };
       const upcoming = (data ?? []).filter((session) => new Date(session.starts_at).getTime() > Date.now());
       setSessions(upcoming);
       if (upcoming[0]) setSelectedSession(upcoming[0].id);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: courseAccess } = await supabase.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", course.id).is("revoked_at", null).limit(1);
+        const { data: sessionAccess } = upcoming.length ? await supabase.from("entitlements").select("id").eq("student_id", user.id).is("revoked_at", null).in("live_session_id", upcoming.map((session) => session.id)).limit(1) : { data: [] };
+        if (courseAccess?.length || sessionAccess?.length) setHasAccess(true);
+      }
     });
   }, [course.deliveryType, course.id]);
 
@@ -469,8 +485,8 @@ function CourseModal({ course, onClose }: { course: Course; onClose: () => void 
       return;
     }
     setNotice("Purchase complete. Your learning access is ready.");
-    window.setTimeout(() => window.location.reload(), 900);
+    setHasAccess(true);
   }
 
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button><div className={"modal-cover cover-" + course.color}><span className="cover-symbol">{course.subject.charAt(0)}</span></div><span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p><p className="modal-description">{course.deliveryType === "live_only" ? "Choose full-course access or reserve one upcoming session." : "Continue with full-course access."}</p>{course.deliveryType === "live_only" && <div className="purchase-options"><label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label><label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>Single session</strong><small>Choose one upcoming session</small></span></label>{purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}</div>}{course.deliveryType !== "live_only" && <div className="purchase-total"><span>Full course</span><strong>EGP {(course.price ?? 0).toFixed(2)}</strong></div>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}<button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession)} onClick={() => void purchase()}>{busy ? "Processing…" : "Continue to simulated checkout"} <ArrowRight size={15} /></button><p className="simulation-note">Demo checkout: no real payment details are collected.</p></section></div>;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button><div className={"modal-cover cover-" + course.color}><span className="cover-symbol">{course.subject.charAt(0)}</span></div><span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p><p className="modal-description">{course.deliveryType === "live_only" ? "Choose full-course access or reserve one upcoming session." : "Continue with full-course access."}</p>{course.deliveryType === "live_only" && <div className="purchase-options"><label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label><label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>Single session</strong><small>Choose one upcoming session</small></span></label>{purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}</div>}{course.deliveryType !== "live_only" && <div className="purchase-total"><span>Full course</span><strong>EGP {(course.price ?? 0).toFixed(2)}</strong></div>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}{hasAccess ? <button className="primary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button> : <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession)} onClick={() => void purchase()}>{busy ? "Processing…" : "Continue to simulated checkout"} <ArrowRight size={15} /></button>}<p className="simulation-note">Demo checkout: no real payment details are collected.</p></section></div>;
 }
