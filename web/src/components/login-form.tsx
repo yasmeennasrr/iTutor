@@ -35,7 +35,7 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
       ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
       : { data: null };
     const defaultDestination = profile?.role === "teacher"
-      ? "/teacher/courses"
+      ? "/teacher/dashboard"
       : persona === "teacher" ? "/teacher/apply" : "/";
     router.replace(safeInternalRedirect(requestedNext, defaultDestination));
     router.refresh();
@@ -62,6 +62,7 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     </main>
   );
 }
+
 
 
 
