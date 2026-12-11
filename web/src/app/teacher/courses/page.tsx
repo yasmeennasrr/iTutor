@@ -179,7 +179,7 @@ export default function TeacherCoursesPage() {
   return <main className="simple-page">
     <header className="simple-header">
       <Link className="brand" href="/"><span className="brand-mark"><BookOpenCheck size={21} /></span><span>iLearn<span className="brand-dot">.</span></span></Link>
-      <Link className="text-link" href="/"><ArrowLeft size={14} /> Back to learning space</Link>
+      <Link className="text-link" href="/teacher/dashboard"><ArrowLeft size={14} /> Back to teacher dashboard</Link>
     </header>
     <section className="teacher-page-content">
       <span className="eyebrow"><ShieldCheck size={14} /> TEACHER WORKSPACE</span>
@@ -207,7 +207,7 @@ export default function TeacherCoursesPage() {
             {request.status !== "resolved" && request.status !== "closed" && <div className="review-actions"><button className="secondary-button" disabled={busy} onClick={() => void updateSupportStatus(request.id, "in_progress")}>Mark in progress</button><button className="primary-button" disabled={busy} onClick={() => void updateSupportStatus(request.id, "resolved")}>Resolve request</button></div>}
           </article>)}
         </div>
-        <form className="application-card teacher-course-form" onSubmit={createCourse}>
+        <form id="course-setup" className="application-card teacher-course-form" onSubmit={createCourse}>
           <span className="eyebrow"><Plus size={14} /> COURSE SETUP</span>
           <h2>Create a course draft</h2>
           <label>Course title<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label>

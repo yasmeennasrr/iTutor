@@ -12,7 +12,6 @@ import {
 
   ChevronRight,
   CircleHelp,
-  Clock3,
   Compass,
   FileQuestion,
   GraduationCap,
@@ -50,6 +49,8 @@ type Course = {
   teacherId?: string;
   deliveryType?: "recorded" | "live_only" | "hybrid";
   price?: number;
+  curriculum?: string;
+  grade?: string;
 };
 type NotificationItem = { id: string; title: string; body: string; href: string | null; read_at: string | null };
 type StudentSupportRequest = { id: string; course_id: string; subject: string; message: string; status: string; created_at: string; courseTitle?: string };
@@ -68,6 +69,9 @@ export default function Home() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
+  const [curriculumFilter, setCurriculumFilter] = useState("");
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
   const [catalogLoadError, setCatalogLoadError] = useState(() =>
     isSupabaseConfigured() ? "" : "Supabase is not connected, so course data cannot be loaded.",
@@ -111,7 +115,7 @@ export default function Home() {
           .maybeSingle();
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
         if (!cancelled && profile?.role) setAccountRole(profile.role);
-        if (profile?.role === "teacher") { router.replace("/teacher/courses"); return; }
+        if (profile?.role === "teacher") { router.replace("/teacher/dashboard"); return; }
 
         const { data: entitlements } = await supabase
           .from("entitlements")
@@ -180,13 +184,15 @@ export default function Home() {
       }
       setCatalogLoadError("");
       const colorByIndex = ["violet", "mint", "peach"];
-      setCourseData((catalog ?? []).map((row: { id: string; teacher_id: string; title: string; subject: string; grade: string; delivery_type: "recorded" | "live_only" | "hybrid"; course_price: number }, index: number) => ({
+      setCourseData((catalog ?? []).map((row: { id: string; teacher_id: string; title: string; subject: string; curriculum: string; grade: string; delivery_type: "recorded" | "live_only" | "hybrid"; course_price: number }, index: number) => ({
         id: row.id,
         teacherId: row.teacher_id,
         deliveryType: row.delivery_type,
         price: Number(row.course_price),
         title: row.title,
-        subject: `${row.subject} · ${row.grade}`,
+        subject: row.subject,
+        curriculum: row.curriculum,
+        grade: row.grade,
         teacher: "Verified iLearn teacher",
         initials: "IL",
         color: colorByIndex[index % colorByIndex.length],
@@ -216,13 +222,15 @@ export default function Home() {
       ? courseData
       : courseData.filter((course) => activeCourseIds.includes(course.id));
     return source.filter((course) =>
-      `${course.title} ${course.subject} ${course.teacher}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+      `${course.title} ${course.subject} ${course.teacher}`.toLowerCase().includes(query.toLowerCase())
+      && (!curriculumFilter || course.curriculum === curriculumFilter)
+      && (!gradeFilter || course.grade === gradeFilter)
+      && (!subjectFilter || course.subject === subjectFilter),
     );
-  }, [activeNav, activeCourseIds, courseData, query]);
+  }, [activeNav, activeCourseIds, courseData, query, curriculumFilter, gradeFilter, subjectFilter]);
 
   const pageTitle = activeNav === "Overview" ? "Your learning space" : activeNav;
+  const nextCourse = courseData.find((course) => activeCourseIds?.includes(course.id) && course.progress < 100);
 
   if (!authResolved || !isSignedIn) return <LandingPage />;
 
@@ -327,36 +335,23 @@ export default function Home() {
                         : "Small steps every day add up to something great."}
                   </p>
                 </div>
-                <button className="primary-button explore-button" onClick={() => setActiveNav("Explore courses")}>
-                  <Compass size={17} /> Explore courses <ArrowRight size={16} />
-                </button>
+                {activeNav === "Overview" && <button className="primary-button explore-button" onClick={() => setActiveNav("Explore courses")}><Compass size={17} /> Browse courses <ArrowRight size={16} /></button>}
               </section>
 
-              <section className="stats-grid" aria-label="Learning summary">
-                <StatCard label="Active courses" value={String(activeCourseIds?.length ?? 0)} note="Courses with current access" icon={<BookOpen size={18} />} tone="lavender" />
-                <StatCard label="Learning progress" value={progressPercent + "%"} note="From saved lesson progress" icon={<ArrowDownRight size={18} />} tone="mint" />
-                <StatCard label="Study time" value={studyHours.toFixed(1) + "h"} note="Saved video watch time" icon={<Clock3 size={18} />} tone="peach" />
-                <StatCard label="Lessons completed" value={String(completedLessons)} note="At least 75% watched" icon={<Check size={18} />} tone="blue" />
-              </section>
-
-              <section className="feature-grid">
+              {activeNav === "Overview" && <section className="student-dashboard-feature">
                 <article className="continue-card">
                   <div className="continue-copy">
-                    <div className="section-kicker">YOUR NEXT STEP</div>
-                    <h2>Choose a course to begin</h2>
-                    <p>Explore published courses, check the schedule, and enroll with iLearn’s simulated checkout.</p>
-                    <button className="continue-button" onClick={() => setActiveNav("Explore courses")}><Compass size={15} /> Explore courses <ArrowRight size={15} /></button>
+                    <div className="section-kicker">{nextCourse ? "PICK UP WHERE YOU LEFT OFF" : "YOUR NEXT STEP"}</div>
+                    <h2>{nextCourse ? "Continue learning" : "Ready for a fresh start?"}</h2>
+                    <p>{nextCourse ? `${nextCourse.title} · ${nextCourse.subject}` : "Explore courses from verified teachers and find a learning path that fits."}</p>
+                    {nextCourse && <div className="lesson-progress"><span>{nextCourse.next}</span><div className="progress-track"><span style={{ width: `${nextCourse.progress}%` }} /></div><strong>{nextCourse.progress}%</strong></div>}
+                    <button className="continue-button" onClick={() => nextCourse ? setLearningCourseId(nextCourse.id) : setActiveNav("Explore courses")}>{nextCourse ? "Continue lesson" : "Explore courses"} <ArrowRight size={15} /></button>
                   </div>
                   <div className="math-art" aria-hidden="true"><span className="math-spark spark-one">✦</span><span className="math-spark spark-two">↗</span><div className="math-board"><BookOpen size={34} /></div></div>
                 </article>
-                <article className="session-card">
-                  <div className="session-card-top"><span className="section-kicker">LIVE LEARNING</span></div>
-                  <h3>Classes on your calendar</h3>
-                  <p className="session-topic">Upcoming sessions from courses you’ve enrolled in appear here.</p>
-                  <div className="session-divider" />
-                  <button className="join-button" onClick={() => setActiveNav("Calendar")}>Open calendar <ArrowRight size={14} /></button>
-                </article>
+                <article className="progress-summary-card"><div className="section-kicker">YOUR PROGRESS</div><div className="progress-ring" role="img" aria-label={`${progressPercent}% overall progress`} style={{ background: `conic-gradient(#39b878 ${progressPercent}%, #e7f3eb ${progressPercent}% 100%)` }}><span>{progressPercent}%</span></div><strong>Overall progress</strong><div className="progress-summary-stats"><span><b>{completedLessons}</b> lessons</span><span><b>{studyHours.toFixed(1)}h</b> study time</span></div><button className="text-link" onClick={() => setActiveNav("My learning")}>View my courses <ArrowRight size={14} /></button></article>
               </section>
+              }
 
               <section className="courses-section">
                 {catalogLoadError && <div className="form-error" role="alert">
@@ -364,9 +359,11 @@ export default function Home() {
                   <button className="text-link" onClick={() => window.location.reload()}>Try again</button>
                 </div>}
                 <div className="section-heading">
-                  <div><div className="section-kicker">{activeNav === "Explore courses" ? "FIND YOUR NEXT CLASS" : "KEEP THE MOMENTUM"}</div><h2>{activeNav === "Explore courses" ? "Explore courses" : "Your courses"}</h2></div>
-                  <button className="text-link" onClick={() => setActiveNav(activeNav === "Explore courses" ? "My learning" : "Explore courses")}>{activeNav === "Explore courses" ? "My learning" : "View all courses"} <ArrowRight size={15} /></button>
+                  <div><div className="section-kicker">{activeNav === "Explore courses" ? "FIND YOUR NEXT CLASS" : "KEEP THE MOMENTUM"}</div><h2>{activeNav === "Explore courses" ? "Explore courses" : activeNav === "Overview" ? "My courses" : "My learning"}</h2></div>
+                  <button className="text-link" onClick={() => setActiveNav(activeNav === "Explore courses" ? "My learning" : "Explore courses")}>{activeNav === "Explore courses" ? "My learning" : "Browse courses"} <ArrowRight size={15} /></button>
                 </div>
+                {activeNav === "Explore courses" && <div className="course-filter-row"><label><span>Curriculum</span><select value={curriculumFilter} onChange={(event) => setCurriculumFilter(event.target.value)}><option value="">All curricula</option>{[...new Set(courseData.map((course) => course.curriculum).filter((value): value is string => Boolean(value)))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Subject</span><select value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)}><option value="">All subjects</option>{[...new Set(courseData.map((course) => course.subject))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Grade</span><select value={gradeFilter} onChange={(event) => setGradeFilter(event.target.value)}><option value="">All grades</option>{[...new Set(courseData.map((course) => course.grade).filter((value): value is string => Boolean(value)))].sort().map((value) => <option key={value}>{value}</option>)}</select></label>{(curriculumFilter || gradeFilter || subjectFilter) && <button className="text-link" onClick={() => { setCurriculumFilter(""); setGradeFilter(""); setSubjectFilter(""); }}>Clear filters</button>}</div>}
+                {catalogLoadError && <p className="form-error" role="alert">{catalogLoadError} <button type="button" className="text-link" onClick={() => setWorkspaceRefresh((current) => current + 1)}>Try again <ArrowRight size={15} /></button></p>}
                 <div className="course-grid">
                   {visibleCourses.map((course) => <CourseCard key={course.id} course={course} onOpen={() => setActiveCourse(course)} />)}
                   {visibleCourses.length === 0 && <div className="empty-state" role="status">
@@ -395,10 +392,6 @@ export default function Home() {
   );
 }
 
-function StatCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: React.ReactNode; tone: string }) {
-  return <article className="stat-card"><span className={`stat-icon ${tone}`}>{icon}</span><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-note">{note}</span></article>;
-}
-
 function CourseCard({ course, onOpen }: { course: Course; onOpen: () => void }) {
   const subject = course.subject.toLowerCase();
   const isMath = subject.includes("math");
@@ -406,12 +399,12 @@ function CourseCard({ course, onOpen }: { course: Course; onOpen: () => void }) 
   return (
     <article className="course-card">
       <button className={`course-cover cover-${course.color}`} onClick={onOpen} aria-label={`Open ${course.title}`}>
-        <span className="cover-chip">{course.subject.split(" · ")[1]}</span>
+        <span className="cover-chip">{course.grade ?? "COURSE"}</span>
         <span className="cover-symbol">{isMath ? "∫" : isBiology ? "◉" : "↗"}</span>
         <span className="cover-label">{isMath ? "MATHEMATICS" : isBiology ? "LIFE SCIENCE" : subject.split(" · ")[0].toUpperCase()}</span>
       </button>
       <div className="course-card-body">
-        <div className="course-title-row"><div><span className="course-subject">{course.subject}</span><h3>{course.title}</h3></div><span className="rating"><Star size={13} fill="currentColor" /> {course.rating}</span></div>
+        <div className="course-title-row"><div><span className="course-subject">{course.subject}{course.grade ? ` · ${course.grade}` : ""}</span><h3>{course.title}</h3></div><span className="rating"><Star size={13} fill="currentColor" /> {course.rating}</span></div>
         <div className="course-teacher"><span className="avatar avatar-small avatar-teacher">{course.initials}</span><span>{course.teacher}</span><span className="course-lessons">{course.lessons}</span></div>
         <div className="course-card-progress"><div className="progress-track"><span style={{ width: `${course.progress}%` }} /></div><span>{course.progress}%</span></div>
         <button className="course-next" onClick={onOpen}><span><small>NEXT LESSON</small><strong>{course.next}</strong></span><span className="next-arrow"><ArrowRight size={17} /></span></button>

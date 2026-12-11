@@ -5,6 +5,7 @@ import { GraduationCap, Save, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isValidStudentName, studentCurricula, studentGrades, studentSubjects } from "@/lib/student-options";
 
 export default function ProfileView() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export default function ProfileView() {
   const [name, setName] = useState("");
   const [curriculum, setCurriculum] = useState("");
   const [grade, setGrade] = useState("");
-  const [subjects, setSubjects] = useState("");
+  const [subjects, setSubjects] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -33,20 +34,26 @@ export default function ProfileView() {
       ]);
       if (profileError) throw profileError;
       if (preferencesError) throw preferencesError;
-      setName(profile?.full_name ?? ""); setCurriculum(preferences?.curriculum ?? ""); setGrade(preferences?.grade ?? ""); setSubjects((preferences?.subjects ?? []).join(", "));
+      setName(profile?.full_name ?? ""); setCurriculum(preferences?.curriculum ?? ""); setGrade(preferences?.grade ?? ""); setSubjects((preferences?.subjects ?? []).filter((item: string) => studentSubjects.includes(item as (typeof studentSubjects)[number])));
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load your profile."); }
     finally { setLoading(false); }
   }
   useEffect(() => { void Promise.resolve().then(load); }, [retryKey]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
+    const cleanName = name.trim();
+    if (!isValidStudentName(cleanName)) { setBusy(false); setMessage("Enter a valid name using letters, spaces, apostrophes, or hyphens."); return; }
+    if (!studentCurricula.includes(curriculum as (typeof studentCurricula)[number]) || !studentGrades.includes(grade as (typeof studentGrades)[number]) || subjects.length === 0) {
+      setBusy(false); setMessage("Choose a curriculum, grade, and at least one subject from the available options."); return;
+    }
     const supabase = createClient();
-    const { error: nameError } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", userId);
-    const { error: preferenceError } = await supabase.from("student_profiles").upsert({ user_id: userId, curriculum: curriculum.trim() || null, grade: grade.trim() || null, subjects: subjects.split(",").map((item) => item.trim()).filter(Boolean) });
+    const { error: nameError } = await supabase.from("profiles").update({ full_name: cleanName }).eq("id", userId);
+    const { error: preferenceError } = await supabase.from("student_profiles").upsert({ user_id: userId, curriculum, grade, subjects });
     setBusy(false);
     if (nameError || preferenceError) { setMessage(nameError?.message ?? preferenceError?.message ?? "Unable to save."); return; }
     setMessage("Profile saved.");
   }
   async function signOut() { await createClient().auth.signOut(); router.push("/login"); router.refresh(); }
-  return <section className="subpage"><div className="eyebrow"><GraduationCap size={14} /> YOUR ACCOUNT</div><div className="subpage-heading"><div><h1>Student profile</h1><p>Your account details and study preferences.</p></div></div>{loading ? <p>Loading profile…</p> : !userId ? <div className="empty-state">{message || "Sign in to manage your profile."}<p>{message && !message.includes("Sign in") && <button type="button" className="text-link" onClick={() => setRetryKey((key) => key + 1)}>Retry</button>} <a href="/login" className="text-link">Go to login</a></p></div> : <form className="profile-settings profile-edit-form" onSubmit={save}><div className="large-profile"><span className="avatar avatar-student large-avatar">{name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "IL"}</span><div><h2>{name || "Student"}</h2><p>Student account · {email}</p></div></div><label>Full name<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label><label>Email address<input disabled value={email} /></label><label>Curriculum<input maxLength={100} value={curriculum} onChange={(event) => setCurriculum(event.target.value)} placeholder="e.g. Cambridge International" /></label><label>Grade<input maxLength={40} value={grade} onChange={(event) => setGrade(event.target.value)} placeholder="e.g. Grade 12" /></label><label>Subjects<input maxLength={400} value={subjects} onChange={(event) => setSubjects(event.target.value)} placeholder="Separate subjects with commas" /></label>{message && <p className={message === "Profile saved." ? "success-message" : "form-error"} role="status">{message}</p>}<div className="profile-form-actions"><button className="primary-button" disabled={busy}><Save size={15} /> {busy ? "Saving…" : "Save profile"}</button><button type="button" className="secondary-button" onClick={() => void signOut()}><LogOut size={15} /> Sign out</button></div></form>}</section>;
+  function toggleSubject(subject: string) { setSubjects((current) => current.includes(subject) ? current.filter((item) => item !== subject) : [...current, subject]); }
+  return <section className="subpage"><div className="eyebrow"><GraduationCap size={14} /> YOUR ACCOUNT</div><div className="subpage-heading"><div><h1>My profile</h1><p>Your account details and study preferences.</p></div></div>{loading ? <p>Loading profile…</p> : !userId ? <div className="empty-state">{message || "Sign in to manage your profile."}<p>{message && !message.includes("Sign in") && <button type="button" className="text-link" onClick={() => setRetryKey((key) => key + 1)}>Retry</button>} <a href="/login" className="text-link">Go to login</a></p></div> : <form className="profile-settings profile-edit-form" onSubmit={save}><div className="large-profile"><span className="avatar avatar-student large-avatar">{name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "IL"}</span><div><h2>{name || "Student"}</h2><p>Student account · {email}</p></div></div><label>Full name<input autoComplete="name" required maxLength={120} pattern="[\p{L}\p{M}][\p{L}\p{M}'’ -]{1,119}" value={name} onChange={(event) => setName(event.target.value)} /></label><label>Email address<input disabled value={email} /></label><label>Curriculum<select required value={curriculum} onChange={(event) => setCurriculum(event.target.value)}><option value="">Choose curriculum</option>{studentCurricula.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label>Grade<select required value={grade} onChange={(event) => setGrade(event.target.value)}><option value="">Choose grade</option>{studentGrades.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><fieldset className="profile-subject-picker"><legend>Subjects</legend><div className="subject-chips">{studentSubjects.map((subject) => <button key={subject} type="button" aria-pressed={subjects.includes(subject)} className={`subject-chip ${subjects.includes(subject) ? "subject-chip-selected" : ""}`} onClick={() => toggleSubject(subject)}>{subjects.includes(subject) ? "✓ " : "+ "}{subject}</button>)}</div><small>Select at least one subject.</small></fieldset>{message && <p className={message === "Profile saved." ? "success-message" : "form-error"} role="status">{message}</p>}<div className="profile-form-actions"><button className="primary-button" disabled={busy}><Save size={15} /> {busy ? "Saving…" : "Save profile"}</button><button type="button" className="secondary-button" onClick={() => void signOut()}><LogOut size={15} /> Sign out</button></div></form>}</section>;
 }
