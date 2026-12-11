@@ -30,7 +30,7 @@ export default function SignupForm({ persona }: { persona: "student" | "teacher"
       email,
       password,
       options: {
-        data: { full_name: fullName },
+        data: { full_name: fullName, signup_persona: persona },
         emailRedirectTo: `${window.location.origin}/auth/callback?next=${persona === "teacher" ? "/teacher/apply" : "/onboarding"}`,
       },
     });
