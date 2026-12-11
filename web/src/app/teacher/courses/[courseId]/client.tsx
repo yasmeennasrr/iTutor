@@ -2,18 +2,21 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, FileQuestion, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Course = { id: string; title: string; delivery_type: string; status: string };
 type Lecture = { id: string; title: string; status: string; sequence_number: number };
 type Session = { id: string; title: string; starts_at: string; ends_at: string };
+type QuizRow = { id: string; title: string; published: boolean; is_prerequisite: boolean; passing_score: number; retakes_allowed: number };
+type QuizQuestionDraft = { prompt: string; options: string[]; correctOption: number };
 
 export default function ManageCoursePage({ courseId }: { courseId: string }) {
   const [course, setCourse] = useState<Course | null>(null);
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [quizzes, setQuizzes] = useState<QuizRow[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -23,6 +26,12 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
   const [ends, setEnds] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [sessionPrice, setSessionPrice] = useState("0");
+  const [quizTitle, setQuizTitle] = useState("");
+  const [quizLectureId, setQuizLectureId] = useState("");
+  const [quizPassingScore, setQuizPassingScore] = useState("60");
+  const [quizRetakes, setQuizRetakes] = useState("1");
+  const [isPrerequisite, setIsPrerequisite] = useState(false);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestionDraft[]>([{ prompt: "", options: ["", "", "", ""], correctOption: 0 }]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -36,12 +45,14 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
     const { data: c, error: ce } = await supabase.from("courses").select("id,title,delivery_type,status").eq("id", courseId).maybeSingle();
     if (ce) setError(ce.message);
     setCourse(c as Course | null);
-    const [lr, sr] = await Promise.all([
+    const [lr, sr, qr] = await Promise.all([
       supabase.from("lectures").select("id,title,status,sequence_number").eq("course_id", courseId).order("sequence_number"),
       supabase.from("live_sessions").select("id,title,starts_at,ends_at").eq("course_id", courseId).order("starts_at"),
+      supabase.from("quizzes").select("id,title,published,is_prerequisite,passing_score,retakes_allowed").eq("course_id", courseId).order("created_at", { ascending: false }),
     ]);
     if (lr.error) setError(lr.error.message); else setLectures((lr.data ?? []) as Lecture[]);
     if (sr.error) setError(sr.error.message); else setSessions((sr.data ?? []) as Session[]);
+    if (qr.error) setError(qr.error.message); else setQuizzes((qr.data ?? []) as QuizRow[]);
     setLoading(false);
   }, [courseId]);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
@@ -85,6 +96,36 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
     setBusy(false); setSessionTitle(""); setMeetingUrl(""); setNotice("Session added to the internal calendar."); await load();
   }
 
+  async function createQuiz(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const invalidQuestion = quizQuestions.some((question) => !question.prompt.trim() || question.options.some((option) => !option.trim()));
+    const passing = Number(quizPassingScore); const retakes = Number(quizRetakes);
+    if (invalidQuestion || !Number.isFinite(passing) || passing < 0 || passing > 100 || !Number.isInteger(retakes) || retakes < 0 || quizQuestions.length === 0 || (isPrerequisite && !quizLectureId)) {
+      setBusy(false); setError("Add complete questions, choose a lecture for a prerequisite, set a passing score from 0 to 100, and enter a non-negative whole number of retakes."); return;
+    }
+    const supabase = createClient();
+    const { data: quiz, error: quizError } = await supabase.from("quizzes").insert({
+      course_id: courseId, lecture_id: quizLectureId || null, title: quizTitle,
+      passing_score: passing, retakes_allowed: retakes, is_prerequisite: isPrerequisite, published: false,
+    }).select("id").single();
+    if (quizError || !quiz) { setBusy(false); setError(quizError?.message ?? "Unable to create quiz."); return; }
+    for (const [index, question] of quizQuestions.entries()) {
+      const { error: questionError } = await supabase.rpc("save_quiz_question", {
+        p_quiz_id: quiz.id, p_prompt: question.prompt.trim(), p_options: question.options.map((option) => option.trim()),
+        p_correct_option: question.correctOption, p_points: 1, p_sequence_number: index + 1, p_question_id: null,
+      });
+      if (questionError) {
+        await supabase.from("quizzes").delete().eq("id", quiz.id);
+        setBusy(false); setError(questionError.message); return;
+      }
+    }
+    const { error: publishError } = await supabase.from("quizzes").update({ published: true }).eq("id", quiz.id);
+    setBusy(false);
+    if (publishError) { await supabase.from("quizzes").delete().eq("id", quiz.id); setError(publishError.message); return; }
+    setQuizTitle(""); setQuizLectureId(""); setIsPrerequisite(false); setQuizQuestions([{ prompt: "", options: ["", "", "", ""], correctOption: 0 }]);
+    setNotice("Quiz published. Students with course access can now take it."); await load();
+  }
+
   if (loading) return <main className="simple-page"><section className="teacher-page-content">Loading…</section></main>;
   if (!course) return <main className="simple-page"><section className="teacher-page-content"><p className="form-error">{error || "Course not found or access denied."}</p><Link href="/teacher/courses">Back to courses</Link></section></main>;
   return <main className="simple-page"><header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><BookOpen size={20} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><Link className="text-link" href="/teacher/courses"><ArrowLeft size={14} /> Your courses</Link></header><section className="teacher-page-content"><span className="eyebrow">COURSE CONTENT · {course.status.toUpperCase()}</span><h1>{course.title}</h1><p className="application-intro">Add course content and publish lectures when ready.</p>{notice && <p className="admin-notice" role="status">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
@@ -93,6 +134,8 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
       <form className="application-card teacher-course-form" onSubmit={addLecture}><span className="eyebrow"><Plus size={14} /> RECORDED CONTENT</span><h2>Add a lecture</h2><label>Title<input required value={title} onChange={(e) => setTitle(e.target.value)} /></label><label>Description<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></label><label>Video URL<input type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://…" /></label><label>Normal completion window (hours)<input type="number" min="1" required value={windowHours} onChange={(e) => setWindowHours(e.target.value)} /></label><button className="primary-button" disabled={busy}>Save lecture draft <ArrowRight size={14} /></button></form>
       <form className="application-card teacher-course-form" onSubmit={addSession}><span className="eyebrow"><Plus size={14} /> LIVE CALENDAR</span><h2>Schedule a session</h2><label>Session title<input required value={sessionTitle} onChange={(e) => setSessionTitle(e.target.value)} /></label><div className="application-two-col"><label>Starts<input type="datetime-local" required value={starts} onChange={(e) => setStarts(e.target.value)} /></label><label>Ends<input type="datetime-local" required value={ends} onChange={(e) => setEnds(e.target.value)} /></label></div><label>Meeting URL<input type="url" required value={meetingUrl} onChange={(e) => setMeetingUrl(e.target.value)} /></label><label>Session price (EGP)<input type="number" min="0" step="0.01" required value={sessionPrice} onChange={(e) => setSessionPrice(e.target.value)} /></label><button className="primary-button" disabled={busy}>Add session <ArrowRight size={14} /></button></form>
     </div>
+    <div className="teacher-course-list"><h2>Quizzes & exams</h2>{quizzes.length === 0 && <div className="empty-state">No quizzes have been created for this course.</div>}{quizzes.map((quiz) => <article className="review-card" key={quiz.id}><div className="review-card-heading"><span className="status-icon"><FileQuestion size={18} /></span><span><strong>{quiz.title}</strong><small>{quiz.is_prerequisite ? "Prerequisite exam" : "Practice quiz"} · Pass mark {quiz.passing_score}% · {quiz.retakes_allowed} retake(s)</small></span><span className="review-status">{quiz.published ? "published" : "draft"}</span></div></article>)}</div>
+    <form className="application-card teacher-course-form" onSubmit={createQuiz}><span className="eyebrow"><Plus size={14} /> ASSESSMENT SETUP</span><h2>Create a quiz or prerequisite exam</h2><label>Quiz title<input required maxLength={160} value={quizTitle} onChange={(event) => setQuizTitle(event.target.value)} /></label><label>Course content<select value={quizLectureId} onChange={(event) => setQuizLectureId(event.target.value)}><option value="">Course-wide quiz</option>{lectures.map((lecture) => <option key={lecture.id} value={lecture.id}>{lecture.sequence_number}. {lecture.title}</option>)}</select></label><div className="application-two-col"><label>Passing score (%)<input type="number" min="0" max="100" step="1" required value={quizPassingScore} onChange={(event) => setQuizPassingScore(event.target.value)} /></label><label>Allowed retakes<input type="number" min="0" step="1" required value={quizRetakes} onChange={(event) => setQuizRetakes(event.target.value)} /></label></div><label className="quiz-prerequisite-toggle"><input type="checkbox" checked={isPrerequisite} onChange={(event) => setIsPrerequisite(event.target.checked)} /> Require this quiz before the selected lecture</label>{quizQuestions.map((question, questionIndex) => <fieldset className="quiz-author-question" key={questionIndex}><legend>Question {questionIndex + 1}</legend><label>Prompt<input required value={question.prompt} onChange={(event) => setQuizQuestions((current) => current.map((item, i) => i === questionIndex ? { ...item, prompt: event.target.value } : item))} /></label><div className="quiz-author-options">{question.options.map((option, optionIndex) => <label key={optionIndex}>Option {optionIndex + 1}<input required value={option} onChange={(event) => setQuizQuestions((current) => current.map((item, i) => i === questionIndex ? { ...item, options: item.options.map((value, j) => j === optionIndex ? event.target.value : value) } : item))} /></label>)}</div><label>Correct answer<select value={question.correctOption} onChange={(event) => setQuizQuestions((current) => current.map((item, i) => i === questionIndex ? { ...item, correctOption: Number(event.target.value) } : item))}>{question.options.map((option, optionIndex) => <option key={optionIndex} value={optionIndex}>Option {optionIndex + 1}{option ? `: ${option}` : ""}</option>)}</select></label></fieldset>)}<div className="review-actions"><button type="button" className="secondary-button" disabled={quizQuestions.length >= 10} onClick={() => setQuizQuestions((current) => [...current, { prompt: "", options: ["", "", "", ""], correctOption: 0 }])}>Add a question</button><button type="button" className="secondary-button" disabled={quizQuestions.length <= 1} onClick={() => setQuizQuestions((current) => current.slice(0, -1))}>Remove last question</button></div><button className="primary-button" disabled={busy}>{busy ? "Publishing quiz…" : "Publish quiz"} <ArrowRight size={14} /></button></form>
     {sessions.length > 0 && <div className="teacher-course-list"><h2>Scheduled sessions</h2>{sessions.map((row) => <article className="review-card" key={row.id}><strong>{row.title}</strong><p>{new Date(row.starts_at).toLocaleString()} – {new Date(row.ends_at).toLocaleTimeString()}</p></article>)}</div>}
   </section></main>;
 }
