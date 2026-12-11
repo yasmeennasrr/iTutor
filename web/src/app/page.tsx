@@ -171,6 +171,16 @@ export default function Home() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutCourseId = params.get("checkoutCourse");
+    if (!checkoutCourseId) return;
+    const course = courseData.find((item) => item.id === checkoutCourseId);
+    if (!course) return;
+    const timeout = window.setTimeout(() => setActiveCourse(course), 0);
+    return () => window.clearTimeout(timeout);
+  }, [courseData]);
+
   const visibleCourses = useMemo(() => {
     const source = activeNav === "Explore courses" || activeCourseIds === null
       ? courseData
@@ -348,7 +358,7 @@ export default function Home() {
         </div>
       </main>
 
-      {activeCourse && <CourseModal course={activeCourse} onClose={() => setActiveCourse(null)} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); }} />}
+      {activeCourse && <CourseModal course={activeCourse} onClose={() => { setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} />}
     </div>
   );
 }
@@ -456,7 +466,13 @@ function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClos
       const { data: data } = course.deliveryType === "live_only" ? await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at") : { data: [] };
       const upcoming = (data ?? []).filter((session) => new Date(session.starts_at).getTime() > Date.now());
       setSessions(upcoming);
-      if (upcoming[0]) setSelectedSession(upcoming[0].id);
+      const params = new URLSearchParams(window.location.search);
+      const requestedSession = params.get("checkoutSession");
+      const sessionChoice = requestedSession && upcoming.some((session) => session.id === requestedSession)
+        ? requestedSession
+        : upcoming[0]?.id;
+      if (sessionChoice) setSelectedSession(sessionChoice);
+      if (params.get("checkoutType") === "live_session" && course.deliveryType === "live_only") setPurchaseType("live_session");
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data: courseAccess } = await supabase.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", course.id).is("revoked_at", null).limit(1);
@@ -476,7 +492,11 @@ function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClos
     const supabase = createSupabaseClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      router.push("/login?next=" + encodeURIComponent(window.location.pathname));
+      const returnTo = new URL(window.location.pathname, window.location.origin);
+      returnTo.searchParams.set("checkoutCourse", course.id);
+      returnTo.searchParams.set("checkoutType", purchaseType);
+      if (purchaseType === "live_session" && selectedSession) returnTo.searchParams.set("checkoutSession", selectedSession);
+      router.push("/login?next=" + encodeURIComponent(returnTo.pathname + returnTo.search));
       return;
     }
     if (!course.teacherId || !course.deliveryType) {
