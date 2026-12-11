@@ -69,6 +69,9 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [courseData, setCourseData] = useState<Course[]>(courses);
   const [activeCourseIds, setActiveCourseIds] = useState<string[] | null>(null);
+  const [catalogLoadError, setCatalogLoadError] = useState(() =>
+    isSupabaseConfigured() ? "" : "Connect Supabase to browse published courses.",
+  );
   const [workspaceRefresh, setWorkspaceRefresh] = useState(0);
   const [progressPercent, setProgressPercent] = useState(0);
   const [studyHours, setStudyHours] = useState(0);
@@ -165,8 +168,10 @@ export default function Home() {
       if (cancelled) return;
       if (error) {
         setCourseData([]);
+        setCatalogLoadError("We couldn’t load the course catalog from Supabase. Check the connection and try again.");
         return;
       }
+      setCatalogLoadError("");
       const colorByIndex = ["violet", "mint", "peach"];
       setCourseData((catalog ?? []).map((row: { id: string; teacher_id: string; title: string; subject: string; grade: string; delivery_type: "recorded" | "live_only" | "hybrid"; course_price: number }, index: number) => ({
         id: row.id,
@@ -349,9 +354,10 @@ export default function Home() {
                   <div><div className="section-kicker">{activeNav === "Explore courses" ? "FIND YOUR NEXT CLASS" : "KEEP THE MOMENTUM"}</div><h2>{activeNav === "Explore courses" ? "Explore courses" : "Your courses"}</h2></div>
                   <button className="text-link" onClick={() => setActiveNav(activeNav === "Explore courses" ? "My learning" : "Explore courses")}>{activeNav === "Explore courses" ? "My learning" : "View all courses"} <ArrowRight size={15} /></button>
                 </div>
+                {catalogLoadError && <p className="form-error" role="alert">{catalogLoadError} <button type="button" className="text-link" onClick={() => setWorkspaceRefresh((current) => current + 1)}>Try again <ArrowRight size={15} /></button></p>}
                 <div className="course-grid">
                   {visibleCourses.map((course) => <CourseCard key={course.id} course={course} onOpen={() => setActiveCourse(course)} />)}
-                  {visibleCourses.length === 0 && <div className="empty-state">
+                  {!catalogLoadError && visibleCourses.length === 0 && <div className="empty-state">
                     {query
                       ? `No courses match “${query}”. Try another search.`
                       : activeNav === "Explore courses"
