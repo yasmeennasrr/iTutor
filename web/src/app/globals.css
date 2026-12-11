@@ -458,6 +458,17 @@ a { color: inherit; text-decoration: none; }
 .quiz-author-question legend { padding:0 5px;font-size:12px;font-weight:800; }
 .quiz-author-question label { display:grid;gap:6px;color:#504956;font-size:10px;font-weight:750; }
 .quiz-author-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+.admin-section-title { margin:28px 0 12px;font-size:17px; }
+.course-reviews { display:grid;gap:12px;margin:20px auto;max-width:900px;padding:20px;border:1px solid #eee7f0;border-radius:16px;background:#fff; }
+.course-reviews h2,.course-review-form h3 { display:flex;align-items:center;gap:7px;margin:0;font-size:15px; }
+.public-review,.review-submitted { padding:12px;border-radius:11px;background:#faf7fb; }
+.public-review strong { color:#bd8728;font-size:12px; }
+.public-review p,.review-submitted p { margin:6px 0;color:#716a77;font-size:11px;line-height:1.5; }
+.public-review small,.review-submitted small { color:#8c8490;font-size:9px; }
+.course-review-form { display:grid;gap:11px; }
+.course-review-form label { display:grid;gap:6px;color:#504956;font-size:10px;font-weight:750; }
+.course-review-form input,.course-review-form select,.course-review-form textarea { width:100%;min-height:38px;padding:9px 10px;border:1px solid #eae4ec;border-radius:9px;background:#fff;color:var(--ink);font:inherit;font-size:11px; }
+.course-review-form textarea { resize:vertical; }
 @media(max-width:560px) { .quiz-author-options { grid-template-columns:1fr; } }
 @media(max-width:850px) { .learning-layout { grid-template-columns:1fr; }.learning-sidebar { order:2; } }
 @media(max-width:560px) { .calendar-month-control strong { min-width:100px;font-size:10px; }.calendar-month-day { min-height:47px;font-size:10px; }.calendar-month-day small { font-size:7px; }.learning-main,.learning-sidebar { padding:15px; } }

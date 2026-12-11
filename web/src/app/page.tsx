@@ -74,6 +74,7 @@ export default function Home() {
   const [completedLessons, setCompletedLessons] = useState(0);
   const [profileName, setProfileName] = useState("Student");
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [accountRole, setAccountRole] = useState("");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
   const [learningCourseId, setLearningCourseId] = useState("");
@@ -98,6 +99,7 @@ export default function Home() {
           .eq("id", user.id)
           .maybeSingle();
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
+        if (!cancelled && profile?.role) setAccountRole(profile.role);
 
         const { data: entitlements } = await supabase
           .from("entitlements")
@@ -251,7 +253,7 @@ export default function Home() {
                 </div>
               )}
             </div>
-            <button className="avatar avatar-student top-avatar" onClick={() => setActiveNav("Profile")} aria-label="Open profile">{profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</button>{!isSignedIn && <><Link className="header-login" href="/login">Log in</Link><Link className="primary-button header-signup" href="/signup">Sign up</Link></>}<Link className="header-login" href="/teacher/courses">Teacher workspace</Link>
+            <button className="avatar avatar-student top-avatar" onClick={() => setActiveNav("Profile")} aria-label="Open profile">{profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</button>{!isSignedIn && <><Link className="header-login" href="/login">Log in</Link><Link className="primary-button header-signup" href="/signup">Sign up</Link></>}{accountRole === "admin" && <Link className="header-login" href="/admin/teachers">Administration</Link>}{accountRole === "teacher" || accountRole === "admin" ? <Link className="header-login" href="/teacher/courses">Teacher workspace</Link> : <Link className="header-login" href="/teacher/apply">Teach on iLearn</Link>}
           </div>
         </header>
 

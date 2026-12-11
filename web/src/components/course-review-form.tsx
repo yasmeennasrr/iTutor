@@ -1,0 +1,41 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import { Star } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+type Review = { rating: number; body: string; moderation_status: string; created_at: string };
+export default function CourseReviewForm({ courseId }: { courseId: string }) {
+  const [userId, setUserId] = useState("");
+  const [rating, setRating] = useState("5");
+  const [body, setBody] = useState("");
+  const [ownReview, setOwnReview] = useState<Review | null>(null);
+  const [approved, setApproved] = useState<Review[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    void Promise.resolve().then(async () => {
+      if (!isSupabaseConfigured()) return;
+      const db = createClient(); const { data: { user } } = await db.auth.getUser();
+      if (!user) return;
+      setUserId(user.id);
+      const [mine, publicReviews] = await Promise.all([
+        db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("student_id", user.id).maybeSingle(),
+        db.from("reviews").select("rating,body,moderation_status,created_at").eq("course_id", courseId).eq("moderation_status", "approved").order("created_at", { ascending: false }).limit(10),
+      ]);
+      if (mine.data) { setOwnReview(mine.data as Review); setRating(String(mine.data.rating)); setBody(mine.data.body); }
+      setApproved((publicReviews.data ?? []) as Review[]);
+    });
+  }, [courseId]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!userId) { setMessage("Sign in with an enrolled student account to leave a review."); return; }
+    setBusy(true); setMessage("");
+    const { error } = await createClient().from("reviews").insert({ course_id: courseId, student_id: userId, rating: Number(rating), body: body.trim(), moderation_status: "pending" });
+    setBusy(false);
+    if (error) { setMessage(error.message); return; }
+    setOwnReview({ rating: Number(rating), body: body.trim(), moderation_status: "pending", created_at: new Date().toISOString() });
+    setMessage("Your review was submitted for moderation.");
+  }
+  return <section className="course-reviews"><h2><Star size={17} /> Course reviews</h2>{approved.length ? approved.map((review, index) => <article className="public-review" key={`${review.created_at}-${index}`}><strong>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</strong><p>{review.body || "No written comment."}</p><small>{new Date(review.created_at).toLocaleDateString()}</small></article>) : <p className="support-empty">No approved student reviews yet.</p>}{ownReview ? <div className="review-submitted"><strong>Your review · {ownReview.rating}/5</strong><p>{ownReview.body || "No written comment."}</p><small>Status: {ownReview.moderation_status.replace("_", " ")}</small></div> : <form className="course-review-form" onSubmit={submit}><h3>Share your course experience</h3><label>Rating<select value={rating} onChange={(event) => setRating(event.target.value)}>{[5, 4, 3, 2, 1].map((score) => <option key={score} value={score}>{score} out of 5 stars</option>)}</select></label><label>Comment<textarea maxLength={1600} rows={3} value={body} onChange={(event) => setBody(event.target.value)} placeholder="What helped you in this course?" /></label>{message && <p className={message.includes("submitted") ? "success-message" : "form-error"} role="status">{message}</p>}<button className="primary-button" disabled={busy}>{busy ? "Submitting…" : "Submit review"}</button></form>}</section>;
+}
