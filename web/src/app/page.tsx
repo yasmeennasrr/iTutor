@@ -34,6 +34,8 @@ import AssessmentView from "@/components/assessment-view";
 import ProfileView from "@/components/profile-view";
 import CourseLearningView from "@/components/course-learning-view";
 import LandingPage from "@/components/landing-page";
+import ResourcesView from "@/components/resources-view";
+import StudentInsightsView from "@/components/student-insights-view";
 
 type Course = {
   id: string;
@@ -58,11 +60,14 @@ type StudentSupportRequest = { id: string; course_id: string; subject: string; m
 const courses: Course[] = [];
 
 const navigation = [
-  { label: "Overview", icon: LayoutDashboard },
-  { label: "My learning", icon: BookOpen },
-  { label: "Explore courses", icon: Compass },
+  { label: "Overview", display: "Home", icon: LayoutDashboard },
+  { label: "My learning", display: "My courses", icon: BookOpen },
+  { label: "Explore courses", display: "Browse courses", icon: Compass },
   { label: "Calendar", icon: CalendarDays },
   { label: "Quizzes & exams", icon: FileQuestion },
+  { label: "Resources", icon: BookOpen },
+  { label: "Progress", icon: ArrowDownRight },
+  { label: "Reviews", icon: Star },
 ];
 
 export default function Home() {
@@ -229,7 +234,7 @@ export default function Home() {
     );
   }, [activeNav, activeCourseIds, courseData, query, curriculumFilter, gradeFilter, subjectFilter]);
 
-  const pageTitle = activeNav === "Overview" ? "Your learning space" : activeNav;
+  const pageTitle = activeNav === "Overview" ? "Home" : activeNav === "My learning" ? "My courses" : activeNav === "Explore courses" ? "Browse courses" : activeNav;
   const nextCourse = courseData.find((course) => activeCourseIds?.includes(course.id) && course.progress < 100);
 
   if (!authResolved || !isSignedIn) return <LandingPage />;
@@ -244,7 +249,7 @@ export default function Home() {
 
         <div className="workspace-label">LEARNING SPACE</div>
         <nav className="primary-nav" aria-label="Main navigation">
-          {navigation.map(({ label, icon: Icon }) => (
+          {navigation.map(({ label, display, icon: Icon }) => (
             <button
               className={`nav-item ${activeNav === label ? "nav-item-active" : ""}`}
               key={label}
@@ -254,7 +259,7 @@ export default function Home() {
               }}
             >
               <Icon size={18} strokeWidth={1.8} />
-              <span>{label}</span>
+              <span>{display ?? label}</span>
             </button>
           ))}
         </nav>
@@ -317,6 +322,12 @@ export default function Home() {
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
+          ) : activeNav === "Resources" ? (
+            <ResourcesView />
+          ) : activeNav === "Progress" ? (
+            <StudentInsightsView view="progress" />
+          ) : activeNav === "Reviews" ? (
+            <StudentInsightsView view="reviews" />
           ) : activeNav === "Support" ? (
             <SupportView courses={courseData.filter((course) => Boolean(course.teacherId) && Boolean(activeCourseIds?.includes(course.id)))} />
           ) : activeNav === "Profile" ? (
@@ -326,7 +337,7 @@ export default function Home() {
               <section className="welcome-row">
                 <div>
                   <div className="eyebrow"><Sparkles size={14} /> YOUR PERSONAL LEARNING SPACE</div>
-                  <h1>{activeNav === "Overview" ? <>Good morning, {profileName.split(" ")[0]} <span className="wave">✦</span></> : activeNav}</h1>
+                  <h1>{activeNav === "Overview" ? <>Good morning, {profileName.split(" ")[0]} <span className="wave">✦</span></> : pageTitle}</h1>
                   <p className="welcome-subtitle">
                     {activeNav === "Explore courses"
                       ? "Find your next great class and keep moving forward."

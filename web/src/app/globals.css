@@ -606,5 +606,21 @@ a { color: inherit; text-decoration: none; }
 .course-filter-row { display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:0 0 16px;padding:14px;border:1px solid #f0ebf1;border-radius:14px;background:#fff; }
 .course-filter-row label { display:grid;gap:5px;min-width:145px;color:#817987;font-size:9px;font-weight:750; }
 .course-filter-row select { min-height:34px;padding:0 9px;border:1px solid #eae4ec;border-radius:9px;background:#fff;color:#504956;font-size:10px; }
+.resource-list,.progress-course-list,.review-course-list { display:grid;gap:12px; }
+.resource-row { display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #f0ebf1;border-radius:15px;background:#fff; }
+.resource-file-icon { width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:#fff0f6;color:#cf62a5; }
+.resource-copy { display:grid;gap:5px;flex:1;min-width:0; }.resource-copy strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px; }.resource-copy small { color:#938c98;font-size:9px; }
+.resource-row .secondary-button { white-space:nowrap; }
+.resource-empty { display:grid;justify-items:center;gap:8px;padding:44px 24px;border:1px dashed #e9dfed;border-radius:17px;background:#fff;text-align:center; }
+.resource-empty-icon { width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:#f2e8fb;color:#8a56d8; }.resource-empty h2 { margin:4px 0 0;font-size:16px; }.resource-empty p { max-width:430px;margin:0;color:#817986;font-size:11px;line-height:1.6; }
+.insight-stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px; }
+.insight-stats article { display:grid;grid-template-columns:32px 1fr;align-items:center;column-gap:10px;row-gap:3px;padding:15px;border:1px solid #f0ebf1;border-radius:15px;background:#fff; }
+.insight-stats article>span { grid-row:span 2;width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:#f0e4ff;color:#8a5bc6; }.insight-stats article small { color:#817987;font-size:9px; }.insight-stats article strong { font-size:17px; }
+.progress-course-card,.review-course-card { display:grid;gap:11px;padding:16px;border:1px solid #f0ebf1;border-radius:15px;background:#fff; }
+.progress-course-heading { display:flex;align-items:center;gap:10px; }.progress-course-heading>span:nth-child(2) { display:grid;gap:4px;flex:1; }.progress-course-heading strong,.review-course-card>div:first-child strong { font-size:11px; }.progress-course-heading small,.review-course-card>div:first-child small { display:block;margin-top:4px;color:#938c98;font-size:9px; }.progress-course-heading>b { font-size:16px;color:#8154ab; }
+.progress-course-card>.progress-track { height:7px; }.progress-course-card>small { color:#8d8591;font-size:9px; }
+.review-course-card { padding:17px; }.review-course-card>.course-reviews { max-width:none;margin:0;padding:0;border:0; }
+.teacher-resource-fields { display:grid;gap:5px;margin:8px 0;padding:13px;border:1px solid #eee6f0;border-radius:12px;background:#fcf8fd; }.teacher-resource-fields label { margin:4px 0; }.teacher-resource-fields small { color:#89818e;font-size:9px;line-height:1.5; }
 @media(max-width:850px) { .student-dashboard-feature { grid-template-columns:1fr; }.progress-summary-card { grid-template-columns:1fr auto;justify-items:start;text-align:left; }.progress-summary-card .progress-ring { grid-row:span 3;grid-column:2; }.progress-summary-stats { justify-content:flex-start; } }
 @media(max-width:560px) { .student-dashboard-feature .continue-card { min-height:230px;padding:22px 17px; }.student-dashboard-feature .continue-copy { width:100%; }.student-dashboard-feature .math-art { opacity:.22;right:-35px; }.course-filter-row { align-items:stretch; }.course-filter-row label { min-width:calc(50% - 8px);flex:1; } }
+@media(max-width:560px) { .resource-row { align-items:flex-start;flex-wrap:wrap; }.resource-row .secondary-button { margin-left:50px; }.insight-stats { grid-template-columns:1fr; }.progress-course-card,.review-course-card { padding:13px; } }
