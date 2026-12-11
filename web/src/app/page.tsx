@@ -419,21 +419,34 @@ function SupportView({ courses }: { courses: Course[] }) {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [requests, setRequests] = useState<StudentSupportRequest[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [retryHistory, setRetryHistory] = useState(0);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
-    void Promise.resolve().then(async () => {
+    let cancelled = false;
+    async function loadRequests() {
+      setLoadingRequests(true); setHistoryError("");
+      if (!isSupabaseConfigured()) { setHistoryError("Connect Supabase to view your support history."); setLoadingRequests(false); return; }
+      try {
       const supabase = createSupabaseClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", user.id).order("created_at", { ascending: false });
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!auth.user) { if (!cancelled) setRequests([]); return; }
+      const { data, error: requestError } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", auth.user.id).order("created_at", { ascending: false });
+      if (requestError) throw requestError;
       const rows = (data ?? []) as StudentSupportRequest[];
       const courseIds = [...new Set(rows.map((row) => row.course_id))];
-      const { data: courseRows } = courseIds.length ? await supabase.from("courses").select("id,title").in("id", courseIds) : { data: [] };
+      const { data: courseRows, error: courseError } = courseIds.length ? await supabase.from("courses").select("id,title").in("id", courseIds) : { data: [], error: null };
+      if (courseError) throw courseError;
       const names = new Map((courseRows ?? []).map((row) => [row.id, row.title]));
-      setRequests(rows.map((row) => ({ ...row, courseTitle: names.get(row.course_id) ?? "Course" })));
-    });
-  }, []);
+      if (!cancelled) setRequests(rows.map((row) => ({ ...row, courseTitle: names.get(row.course_id) ?? "Course" })));
+      } catch (loadError) {
+        if (!cancelled) { setHistoryError(loadError instanceof Error ? loadError.message : "We couldn't load your support history."); setRequests([]); }
+      } finally { if (!cancelled) setLoadingRequests(false); }
+    }
+    void loadRequests(); return () => { cancelled = true; };
+  }, [retryHistory]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -448,31 +461,29 @@ function SupportView({ courses }: { courses: Course[] }) {
       return;
     }
     setBusy(true);
-    const supabase = createSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setBusy(false);
-      setError("Sign in to send a course support request.");
-      return;
-    }
-    const { error: insertError } = await supabase.from("support_requests").insert({
-      student_id: user.id,
-      course_id: course.id,
-      teacher_id: course.teacherId,
-      subject,
-      message,
-    });
-    setBusy(false);
-    if (insertError) {
-      setError(insertError.message);
-      return;
-    }
-    setSent(true);
-    const { data: saved } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", user.id).order("created_at", { ascending: false });
-    setRequests((saved ?? []) as StudentSupportRequest[]);
+    try {
+      const supabase = createSupabaseClient();
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!auth.user) { setError("Sign in to send a course support request."); return; }
+      const { error: insertError } = await supabase.from("support_requests").insert({
+        student_id: auth.user.id,
+        course_id: course.id,
+        teacher_id: course.teacherId,
+        subject,
+        message,
+      });
+      if (insertError) throw insertError;
+      setSent(true);
+      const { data: saved, error: refreshError } = await supabase.from("support_requests").select("id,course_id,subject,message,status,created_at").eq("student_id", auth.user.id).order("created_at", { ascending: false });
+      if (refreshError) { setHistoryError(refreshError.message); return; }
+      setRequests((saved ?? []) as StudentSupportRequest[]);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "We couldn't send your support request.");
+    } finally { setBusy(false); }
   }
 
-  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">Enroll in a course before contacting its teacher.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div><div className="support-history"><h2>Your requests</h2>{requests.map((request) => <article className="review-card" key={request.id}><div className="review-card-heading"><span><strong>{request.subject}</strong><small>{request.courseTitle ?? courses.find((course) => course.id === request.course_id)?.title ?? "Course"} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div><p>{request.message}</p></article>)}{!requests.length && <p className="support-empty">Your submitted questions and their status will appear here.</p>}</div></section>;
+  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">Enroll in a course before contacting its teacher.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div><div className="support-history"><h2>Your requests</h2>{loadingRequests && <p role="status">Loading your requests…</p>}{historyError && <p className="form-error" role="alert">{historyError} <button type="button" className="text-link" onClick={() => setRetryHistory((count) => count + 1)}>Retry</button></p>}{requests.map((request) => <article className="review-card" key={request.id}><div className="review-card-heading"><span><strong>{request.subject}</strong><small>{request.courseTitle ?? courses.find((course) => course.id === request.course_id)?.title ?? "Course"} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div><p>{request.message}</p></article>)}{!loadingRequests && !historyError && !requests.length && <p className="support-empty">Your submitted questions and their status will appear here.</p>}</div></section>;
 }
 
 function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClose: () => void; onOpenCourse: () => void }) {
