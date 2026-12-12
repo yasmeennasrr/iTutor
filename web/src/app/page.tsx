@@ -72,6 +72,7 @@ export default function Home() {
     isSupabaseConfigured() ? "" : "Supabase is not connected, so course data cannot be loaded.",
   );
   const [activeCourseIds, setActiveCourseIds] = useState<string[] | null>(null);
+  const [workspaceRefresh, setWorkspaceRefresh] = useState(0);
   const [progressPercent, setProgressPercent] = useState(0);
   const [studyHours, setStudyHours] = useState(0);
   const [completedLessons, setCompletedLessons] = useState(0);
@@ -90,6 +91,7 @@ export default function Home() {
 
     async function loadWorkspace() {
       const supabase = createSupabaseClient();
+      const courseProgressById = new Map<string, number>();
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
       if (user) {
@@ -108,7 +110,8 @@ export default function Home() {
           .from("entitlements")
           .select("course_id, lecture_id, live_session_id")
           .is("revoked_at", null);
-        const courseIds = new Set<string>((entitlements ?? []).map((row: { course_id: string | null }) => row.course_id).filter((id): id is string => Boolean(id)));
+        const courseEntitlementIds = new Set<string>((entitlements ?? []).map((row: { course_id: string | null }) => row.course_id).filter((id): id is string => Boolean(id)));
+        const courseIds = new Set(courseEntitlementIds);
         const lectureIds = (entitlements ?? []).map((row: { lecture_id: string | null }) => row.lecture_id).filter((id): id is string => Boolean(id));
         const sessionIds = (entitlements ?? []).map((row: { live_session_id: string | null }) => row.live_session_id).filter((id): id is string => Boolean(id));
 
@@ -120,7 +123,27 @@ export default function Home() {
           const { data } = await supabase.from("live_sessions").select("course_id").in("id", sessionIds);
           (data ?? []).forEach((row: { course_id: string }) => courseIds.add(row.course_id));
         }
-        const { data: progressRows } = await supabase.from("learning_progress").select("watched_seconds, video_duration_seconds, completed_at");
+        const { data: progressRows } = await supabase.from("learning_progress").select("lecture_id, watched_seconds, video_duration_seconds, completed_at");
+        const { data: publishedLectures } = courseIds.size
+          ? await supabase.from("lectures").select("id,course_id").eq("status", "published").in("course_id", [...courseIds])
+          : { data: [] };
+        const availableLectureIds = new Set(
+          (publishedLectures ?? [])
+            .filter((lecture) => courseEntitlementIds.has(lecture.course_id) || lectureIds.includes(lecture.id))
+            .map((lecture) => lecture.id),
+        );
+        const completedLectureIds = new Set((progressRows ?? []).filter((row) => row.completed_at).map((row) => row.lecture_id));
+        const accessibleLecturesByCourse = new Map<string, string[]>();
+        (publishedLectures ?? []).forEach((lecture) => {
+          if (!availableLectureIds.has(lecture.id)) return;
+          const ids = accessibleLecturesByCourse.get(lecture.course_id) ?? [];
+          ids.push(lecture.id);
+          accessibleLecturesByCourse.set(lecture.course_id, ids);
+        });
+        accessibleLecturesByCourse.forEach((ids, courseId) => {
+          const completed = ids.filter((id) => completedLectureIds.has(id)).length;
+          courseProgressById.set(courseId, Math.round(completed * 100 / ids.length));
+        });
         if (!cancelled) {
           setActiveCourseIds([...courseIds]);
           const rows = progressRows ?? [];
@@ -160,7 +183,7 @@ export default function Home() {
         teacher: "Verified iLearn teacher",
         initials: "IL",
         color: colorByIndex[index % colorByIndex.length],
-        progress: 0,
+        progress: courseProgressById.get(row.id) ?? 0,
         next: row.delivery_type === "live_only" ? "See upcoming sessions" : "Start the first lesson",
         lessons: row.delivery_type === "live_only" ? "Live course" : "Course available",
         rating: "New",
@@ -169,7 +192,17 @@ export default function Home() {
 
     void loadWorkspace();
     return () => { cancelled = true; };
-  }, []);
+  }, [workspaceRefresh]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutCourseId = params.get("checkoutCourse");
+    if (!checkoutCourseId) return;
+    const course = courseData.find((item) => item.id === checkoutCourseId);
+    if (!course) return;
+    const timeout = window.setTimeout(() => setActiveCourse(course), 0);
+    return () => window.clearTimeout(timeout);
+  }, [courseData]);
 
   const visibleCourses = useMemo(() => {
     const source = activeNav === "Explore courses" || activeCourseIds === null
@@ -263,7 +296,7 @@ export default function Home() {
         </header>
 
         <div className="page-content">
-          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => setLearningCourseId("")} /> : activeNav === "Calendar" ? (
+          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} /> : activeNav === "Calendar" ? (
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
@@ -348,7 +381,7 @@ export default function Home() {
         </div>
       </main>
 
-      {activeCourse && <CourseModal course={activeCourse} onClose={() => setActiveCourse(null)} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); }} />}
+      {activeCourse && <CourseModal course={activeCourse} onClose={() => { setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} />}
     </div>
   );
 }
@@ -358,12 +391,15 @@ function StatCard({ label, value, note, icon, tone }: { label: string; value: st
 }
 
 function CourseCard({ course, onOpen }: { course: Course; onOpen: () => void }) {
+  const subject = course.subject.toLowerCase();
+  const isMath = subject.includes("math");
+  const isBiology = subject.includes("biology");
   return (
     <article className="course-card">
       <button className={`course-cover cover-${course.color}`} onClick={onOpen} aria-label={`Open ${course.title}`}>
         <span className="cover-chip">{course.subject.split(" · ")[1]}</span>
-        <span className="cover-symbol">{course.id === "math" ? "∫" : course.id === "biology" ? "◉" : "↗"}</span>
-        <span className="cover-label">{course.id === "math" ? "MATHEMATICS" : course.id === "biology" ? "LIFE SCIENCE" : "PHYSICS"}</span>
+        <span className="cover-symbol">{isMath ? "∫" : isBiology ? "◉" : "↗"}</span>
+        <span className="cover-label">{isMath ? "MATHEMATICS" : isBiology ? "LIFE SCIENCE" : subject.split(" · ")[0].toUpperCase()}</span>
       </button>
       <div className="course-card-body">
         <div className="course-title-row"><div><span className="course-subject">{course.subject}</span><h3>{course.title}</h3></div><span className="rating"><Star size={13} fill="currentColor" /> {course.rating}</span></div>
@@ -456,7 +492,13 @@ function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClos
       const { data: data } = course.deliveryType === "live_only" ? await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at") : { data: [] };
       const upcoming = (data ?? []).filter((session) => new Date(session.starts_at).getTime() > Date.now());
       setSessions(upcoming);
-      if (upcoming[0]) setSelectedSession(upcoming[0].id);
+      const params = new URLSearchParams(window.location.search);
+      const requestedSession = params.get("checkoutSession");
+      const sessionChoice = requestedSession && upcoming.some((session) => session.id === requestedSession)
+        ? requestedSession
+        : upcoming[0]?.id;
+      if (sessionChoice) setSelectedSession(sessionChoice);
+      if (params.get("checkoutType") === "live_session" && course.deliveryType === "live_only") setPurchaseType("live_session");
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
         const { data: courseAccess } = await supabase.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", course.id).is("revoked_at", null).limit(1);
@@ -476,7 +518,11 @@ function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClos
     const supabase = createSupabaseClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      router.push("/login?next=" + encodeURIComponent(window.location.pathname));
+      const returnTo = new URL(window.location.pathname, window.location.origin);
+      returnTo.searchParams.set("checkoutCourse", course.id);
+      returnTo.searchParams.set("checkoutType", purchaseType);
+      if (purchaseType === "live_session" && selectedSession) returnTo.searchParams.set("checkoutSession", selectedSession);
+      router.push("/login?next=" + encodeURIComponent(returnTo.pathname + returnTo.search));
       return;
     }
     if (!course.teacherId || !course.deliveryType) {
@@ -514,3 +560,4 @@ function CourseModal({ course, onClose, onOpenCourse }: { course: Course; onClos
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button><div className={"modal-cover cover-" + course.color}><span className="cover-symbol">{course.subject.charAt(0)}</span></div><span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p><p className="modal-description">{course.deliveryType === "live_only" ? "Choose full-course access or reserve one upcoming session." : "Continue with full-course access."}</p>{course.deliveryType === "live_only" && <div className="purchase-options"><label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label><label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>Single session</strong><small>Choose one upcoming session</small></span></label>{purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}</div>}{course.deliveryType !== "live_only" && <div className="purchase-total"><span>Full course</span><strong>EGP {(course.price ?? 0).toFixed(2)}</strong></div>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}{hasAccess ? <button className="primary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button> : <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession)} onClick={() => void purchase()}>{busy ? "Processing…" : "Continue to simulated checkout"} <ArrowRight size={15} /></button>}<p className="simulation-note">Demo checkout: no real payment details are collected.</p></section></div>;
 }
+

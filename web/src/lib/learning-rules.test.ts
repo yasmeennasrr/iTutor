@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAccessLiveSession,
   canAccessPrerequisiteContent,
   canAttemptQuiz,
   getLectureDeadline,
@@ -57,5 +58,27 @@ describe("iLearn learning rules", () => {
     expect(hasCourseEntitlement([{ courseId: "math" }], "math")).toBe(true);
     expect(hasCourseEntitlement([{ courseId: null }], "math")).toBe(false);
   });
+
+  it("opens live sessions covered by a course or individual-session purchase", () => {
+    expect(canAccessLiveSession({
+      courseId: "math",
+      sessionId: "session-1",
+      courseEntitlements: [{ courseId: "math" }],
+      sessionEntitlements: [],
+    })).toBe(true);
+    expect(canAccessLiveSession({
+      courseId: "math",
+      sessionId: "session-1",
+      courseEntitlements: [],
+      sessionEntitlements: [{ liveSessionId: "session-1" }],
+    })).toBe(true);
+    expect(canAccessLiveSession({
+      courseId: "math",
+      sessionId: "session-1",
+      courseEntitlements: [],
+      sessionEntitlements: [{ liveSessionId: "session-2" }],
+    })).toBe(false);
+  });
 });
+
 
