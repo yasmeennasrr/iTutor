@@ -16,9 +16,11 @@ type CourseRow = {
   starts_at: string;
   ends_at: string;
 };
+type SupportRequest = { id: string; course_id: string; subject: string; message: string; status: "open" | "in_progress" | "resolved" | "closed"; created_at: string; courseTitle?: string };
 
 export default function TeacherCoursesPage() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
+  const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]);
   const [role, setRole] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -60,6 +62,18 @@ export default function TeacherCoursesPage() {
       .order("created_at", { ascending: false });
     if (courseError) setError(courseError.message);
     else setCourses((data ?? []) as CourseRow[]);
+    const { data: requests, error: requestError } = await supabase.from("support_requests")
+      .select("id,course_id,subject,message,status,created_at")
+      .eq("teacher_id", user.id)
+      .order("created_at", { ascending: false });
+    if (requestError) setError(requestError.message);
+    else {
+      const requestRows = (requests ?? []) as SupportRequest[];
+      const ids = [...new Set(requestRows.map((request) => request.course_id))];
+      const { data: courseNames } = ids.length ? await supabase.from("courses").select("id,title").in("id", ids) : { data: [] };
+      const names = new Map((courseNames ?? []).map((course) => [course.id, course.title]));
+      setSupportRequests(requestRows.map((request) => ({ ...request, courseTitle: names.get(request.course_id) ?? "Course" })));
+    }
     setLoading(false);
   }
 
@@ -127,6 +141,15 @@ export default function TeacherCoursesPage() {
     await load();
   }
 
+  async function updateSupportStatus(requestId: string, status: SupportRequest["status"]) {
+    setError(""); setNotice(""); setBusy(true);
+    const { error: updateError } = await createClient().from("support_requests").update({ status }).eq("id", requestId);
+    setBusy(false);
+    if (updateError) { setError(updateError.message); return; }
+    setNotice("Support request updated.");
+    await load();
+  }
+
   return <main className="simple-page">
     <header className="simple-header">
       <Link className="brand" href="/"><span className="brand-mark"><BookOpenCheck size={21} /></span><span>iLearn<span className="brand-dot">.</span></span></Link>
@@ -147,6 +170,15 @@ export default function TeacherCoursesPage() {
             <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
             <p>EGP {Number(course.course_price).toFixed(2)} · {new Date(course.starts_at).toLocaleDateString()} – {new Date(course.ends_at).toLocaleDateString()}</p><Link className="text-link" href={"/teacher/courses/" + course.id}>Manage content <ArrowRight size={14} /></Link>
             {course.status === "draft" && <button className="primary-button" disabled={busy} onClick={() => void publishCourse(course.id)}>Publish course <ArrowRight size={15} /></button>}
+          </article>)}
+        </div>
+        <div className="teacher-course-list">
+          <h2>Course support requests</h2>
+          {!supportRequests.length && <div className="empty-state">No student questions have been sent to you yet.</div>}
+          {supportRequests.map((request) => <article className="review-card" key={request.id}>
+            <div className="review-card-heading"><span className="status-icon"><ShieldCheck size={18} /></span><span><strong>{request.subject}</strong><small>{request.courseTitle} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div>
+            <p>{request.message}</p>
+            {request.status !== "resolved" && request.status !== "closed" && <div className="review-actions"><button className="secondary-button" disabled={busy} onClick={() => void updateSupportStatus(request.id, "in_progress")}>Mark in progress</button><button className="primary-button" disabled={busy} onClick={() => void updateSupportStatus(request.id, "resolved")}>Resolve request</button></div>}
           </article>)}
         </div>
         <form className="application-card teacher-course-form" onSubmit={createCourse}>
