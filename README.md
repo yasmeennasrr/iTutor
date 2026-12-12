@@ -43,6 +43,18 @@ Do not run demo seed data in production. The script uses stable IDs and can be r
 
 GitHub Actions runs lint, TypeScript checks, business-rule tests, and a production build for pull requests. Configure the `iLearn Quality Gate` status check as required on `main` so a pull request cannot merge until CI passes.
 
+## Vercel deployments
+
+The GitHub Actions workflow can deploy a shareable Vercel preview for each same-repository pull request after the quality gate passes. It can also deploy production after a verified push to `main`.
+
+1. Create a Vercel project for this repository and set its root directory to `web`.
+2. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the Vercel Preview and Production environments.
+3. In GitHub Actions repository variables, set `VERCEL_DEPLOY_ENABLED` to `true`.
+4. Add the GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`.
+5. Require the `iLearn Quality Gate` check on `main` and feature branches before merging. Share the preview URL printed in the GitHub Actions deployment run with the professor.
+
+Apply the Supabase migrations before the first deployment. Bootstrap the first administrator and seed the demo catalog only in a non-production project, following the setup instructions above.
+
 ## MVP decisions preserved
 
 - Student, teacher, and administrator roles; no TA persona in the MVP.
