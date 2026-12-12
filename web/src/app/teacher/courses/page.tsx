@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpenCheck, Plus, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Plus, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -19,6 +20,7 @@ type CourseRow = {
 type SupportRequest = { id: string; course_id: string; subject: string; message: string; status: "open" | "in_progress" | "resolved" | "closed"; created_at: string; courseTitle?: string };
 
 export default function TeacherCoursesPage() {
+  const router = useRouter();
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]);
   const [role, setRole] = useState<string>("");
@@ -36,6 +38,7 @@ export default function TeacherCoursesPage() {
   const [price, setPrice] = useState("0");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [courseFilter, setCourseFilter] = useState<"all" | "published" | "draft">("all");
 
   async function load() {
     setLoading(true);
@@ -128,7 +131,7 @@ export default function TeacherCoursesPage() {
       setError("Sign in with your teacher account to continue.");
       return;
     }
-    const { error: insertError } = await supabase.from("courses").insert({
+    const { data: createdCourse, error: insertError } = await supabase.from("courses").insert({
       teacher_id: user.id,
       title,
       subject,
@@ -140,16 +143,14 @@ export default function TeacherCoursesPage() {
       starts_at: start.toISOString(),
       ends_at: end.toISOString(),
       status: "draft",
-    });
+    }).select("id").single();
     setBusy(false);
     if (insertError) {
       setError(insertError.message);
       return;
     }
-    setNotice("Draft course created.");
-    setTitle("");
-    setDescription("");
-    await load();
+    if (!createdCourse) { setError("Course saved, but its content page could not be opened. Choose it from My courses."); await load(); return; }
+    router.push(`/teacher/courses/${createdCourse.id}`);
   }
 
   async function publishCourse(courseId: string) {
@@ -176,11 +177,7 @@ export default function TeacherCoursesPage() {
     await load();
   }
 
-  return <main className="simple-page">
-    <header className="simple-header">
-      <Link className="brand" href="/"><span className="brand-mark"><BookOpenCheck size={21} /></span><span>iLearn<span className="brand-dot">.</span></span></Link>
-      <Link className="text-link" href="/teacher/dashboard"><ArrowLeft size={14} /> Back to teacher dashboard</Link>
-    </header>
+  return <main className="simple-page teacher-workspace-page">
     <section className="teacher-page-content">
       <span className="eyebrow"><ShieldCheck size={14} /> TEACHER WORKSPACE</span>
       <h1>Your courses</h1>
@@ -189,16 +186,17 @@ export default function TeacherCoursesPage() {
       {error && <p className="form-error" role="alert">{error}</p>}{loadError && <><p className="form-error" role="alert">{loadError}</p><button className="secondary-button" onClick={() => void load()}>Try again</button></>}{loading && <p role="status">Loading your teacher workspace…</p>}
       {!loading && role !== "teacher" && role !== "admin" && <div className="application-card"><h2>Teacher access required</h2><p>Submit your credentials first. An administrator must verify your teacher account before you can create or publish courses.</p><Link className="primary-button" href="/teacher/apply">Apply to teach <ArrowRight size={15} /></Link></div>}
       {(role === "teacher" || role === "admin") && <>
-        <div className="teacher-course-list">
-          <h2>Course catalog entries</h2>
+        <div className="teacher-course-list teacher-manage-courses">
+          <div className="section-heading"><div><div className="section-kicker">YOUR CLASSROOM</div><h2>My courses</h2></div><a className="primary-button" href="#course-setup"><Plus size={14} /> Create course</a></div>
+          <div className="teacher-course-filters" aria-label="Filter courses">{(["all", "published", "draft"] as const).map((filter) => <button type="button" key={filter} className={courseFilter === filter ? "selected" : ""} onClick={() => setCourseFilter(filter)}>{filter === "all" ? "All Courses" : filter === "published" ? "Published" : "Drafts"} ({filter === "all" ? courses.length : courses.filter((course) => course.status === filter).length})</button>)}</div>
           {!loading && !loadError && courses.length === 0 && <div className="empty-state">You haven’t created a course yet.</div>}
-          {courses.map((course) => <article className="review-card" key={course.id}>
+          {courses.filter((course) => courseFilter === "all" || course.status === courseFilter).map((course) => <article className="review-card" key={course.id}>
             <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
             <p>EGP {Number(course.course_price).toFixed(2)} · {new Date(course.starts_at).toLocaleDateString()} – {new Date(course.ends_at).toLocaleDateString()}</p><Link className="text-link" href={"/teacher/courses/" + course.id}>Manage content <ArrowRight size={14} /></Link>
             {course.status === "draft" && <button className="primary-button" disabled={busy} onClick={() => void publishCourse(course.id)}>Publish course <ArrowRight size={15} /></button>}
           </article>)}
         </div>
-        <div className="teacher-course-list">
+        <div className="teacher-course-list" id="support-requests">
           <h2>Course support requests</h2>
           {!loading && !loadError && !supportRequests.length && <div className="empty-state">No student questions have been sent to you yet.</div>}
           {supportRequests.map((request) => <article className="review-card" key={request.id}>
