@@ -318,7 +318,20 @@ export default function Home() {
                 </div>
                 <div className="course-grid">
                   {visibleCourses.map((course) => <CourseCard key={course.id} course={course} onOpen={() => setActiveCourse(course)} />)}
-                  {visibleCourses.length === 0 && <div className="empty-state">No courses match “{query}”. Try another search.</div>}
+                  {visibleCourses.length === 0 && <div className="empty-state" role="status">
+                    {query.trim() ? <>
+                      <strong>No courses match “{query.trim()}”.</strong>
+                      <p>Try another search term.</p>
+                      <button className="text-link" onClick={() => setQuery("")}>Clear search</button>
+                    </> : activeNav === "Explore courses" ? <>
+                      <strong>No published courses are available yet.</strong>
+                      <p>Published courses will appear here when teachers make them available.</p>
+                    </> : <>
+                      <strong>You haven’t enrolled in a course yet.</strong>
+                      <p>Explore the catalog and use simulated checkout to add a course to your learning space.</p>
+                      <button className="primary-button small-button" onClick={() => setActiveNav("Explore courses")}>Explore courses <ArrowRight size={14} /></button>
+                    </>}
+                  </div>}
                 </div>
               </section>
             </>
