@@ -34,6 +34,7 @@ import CalendarView from "@/components/calendar-view";
 import AssessmentView from "@/components/assessment-view";
 import ProfileView from "@/components/profile-view";
 import CourseLearningView from "@/components/course-learning-view";
+import LandingPage from "@/components/landing-page";
 
 type Course = {
   id: string;
@@ -78,6 +79,7 @@ export default function Home() {
   const [completedLessons, setCompletedLessons] = useState(0);
   const [profileName, setProfileName] = useState("Student");
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [authResolved, setAuthResolved] = useState(() => !isSupabaseConfigured());
   const [accountRole, setAccountRole] = useState("");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeCourse, setActiveCourse] = useState<Course | null>(null);
@@ -94,8 +96,12 @@ export default function Home() {
       const courseProgressById = new Map<string, number>();
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
+      if (!user) {
+        if (!cancelled) setAuthResolved(true);
+        return;
+      }
       if (user) {
-        if (!cancelled) setIsSignedIn(true);
+        if (!cancelled) { setIsSignedIn(true); setAuthResolved(true); }
         const { data: notificationRows } = await supabase.from("notifications").select("id,title,body,href,read_at").order("created_at", { ascending: false }).limit(5);
         if (!cancelled) setNotifications(notificationRows ?? []);
         const { data: profile } = await supabase
@@ -105,6 +111,7 @@ export default function Home() {
           .maybeSingle();
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
         if (!cancelled && profile?.role) setAccountRole(profile.role);
+        if (profile?.role === "teacher") { router.replace("/teacher/courses"); return; }
 
         const { data: entitlements } = await supabase
           .from("entitlements")
@@ -192,7 +199,7 @@ export default function Home() {
 
     void loadWorkspace();
     return () => { cancelled = true; };
-  }, [workspaceRefresh]);
+  }, [workspaceRefresh, router]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -216,6 +223,8 @@ export default function Home() {
   }, [activeNav, activeCourseIds, courseData, query]);
 
   const pageTitle = activeNav === "Overview" ? "Your learning space" : activeNav;
+
+  if (!authResolved || !isSignedIn) return <LandingPage />;
 
   return (
     <div className="app-shell">
