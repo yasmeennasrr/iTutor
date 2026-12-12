@@ -49,7 +49,7 @@ export default function TeacherDashboardPage() {
 
   const openRequests = requests.filter((request) => request.status === "open" || request.status === "in_progress").length;
   return <main className="simple-page">
-    <header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><GraduationCap size={22} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><nav className="teacher-top-nav" aria-label="Teacher navigation"><Link aria-current="page" href="/teacher/dashboard">Dashboard</Link><Link href="/teacher/courses">My courses</Link></nav><Link className="text-link" href="/">Student view</Link></header>
+    <header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><GraduationCap size={22} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><nav className="teacher-top-nav" aria-label="Teacher navigation"><Link aria-current="page" href="/teacher/dashboard">Dashboard</Link><Link href="/teacher/courses">My courses</Link></nav></header>
     <section className="teacher-page-content teacher-dashboard">
       <div className="teacher-dashboard-heading"><div><span className="eyebrow"><ShieldCheck size={14} /> TEACHER WORKSPACE</span><h1>Good morning, {name} <span className="wave">✦</span></h1><p className="application-intro">Manage your courses and help your students keep moving forward.</p></div><Link className="primary-button" href="/teacher/courses#course-setup"><Plus size={16} /> Create course</Link></div>
       {error && <p className="form-error" role="alert">{error} {error.startsWith("Sign in") && <Link href="/login?role=teacher">Log in</Link>}</p>}
