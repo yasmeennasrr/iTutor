@@ -34,10 +34,20 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     const { data: profile } = data.user
       ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
       : { data: null };
-    const defaultDestination = profile?.role === "teacher"
+    const { data: teacherProfile } = data.user && profile?.role === "teacher"
+      ? await supabase.from("teacher_profiles").select("verification_status").eq("user_id", data.user.id).maybeSingle()
+      : { data: null };
+    const isTeacherPersona = persona === "teacher"
+      || profile?.role === "teacher"
+      || data.user?.user_metadata?.signup_persona === "teacher";
+    const isVerifiedTeacher = profile?.role === "teacher" && teacherProfile?.verification_status === "verified";
+    const defaultDestination = isVerifiedTeacher
       ? "/teacher/dashboard"
-      : persona === "teacher" ? "/teacher/apply" : "/";
-    router.replace(safeInternalRedirect(requestedNext, defaultDestination));
+      : isTeacherPersona ? "/teacher/apply" : "/";
+    const destination = isTeacherPersona && !isVerifiedTeacher
+      ? "/teacher/apply"
+      : safeInternalRedirect(requestedNext, defaultDestination);
+    router.replace(destination);
     router.refresh();
   }
 

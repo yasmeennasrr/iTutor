@@ -69,7 +69,15 @@ export default function CourseLearningView({ courseId, onBack }: { courseId: str
     const deadlineRows = await Promise.all(ids.map(async (id) => ({ id, result: await db.rpc("lecture_deadline", { p_student_id: user.id, p_lecture_id: id }) })));
     const deadlineError = deadlineRows.find((row) => row.result.error)?.result.error;
     if (deadlineError) { setAccess(false); setMessage(deadlineError.message); setLoading(false); return; }
-    const am = new Map((assets.data ?? []).map((r) => [r.lecture_id, r])); const pm = new Map((progress.data ?? []).map((r) => [r.lecture_id, r])); const dm = new Map(deadlineRows.map((r) => [r.id, r.result.data]));
+    const signedVideoUrls = new Map((assets.data ?? []).map((asset) => [asset.lecture_id, asset.video_url]));
+    for (const asset of assets.data ?? []) {
+      if (!asset.video_url?.startsWith("storage://course-content/")) continue;
+      const path = asset.video_url.slice("storage://course-content/".length);
+      const { data, error: signedError } = await db.storage.from("course-content").createSignedUrl(path, 3600);
+      if (signedError) { setAccess(false); setMessage(signedError.message); setLoading(false); return; }
+      signedVideoUrls.set(asset.lecture_id, data.signedUrl);
+    }
+    const am = new Map((assets.data ?? []).map((asset) => [asset.lecture_id, { ...asset, video_url: signedVideoUrls.get(asset.lecture_id) }])); const pm = new Map((progress.data ?? []).map((r) => [r.lecture_id, r])); const dm = new Map(deadlineRows.map((r) => [r.id, r.result.data]));
     setLessons((rows ?? []).map((row) => ({ ...row, ...am.get(row.id), ...(pm.get(row.id) ?? {}), deadline: dm.get(row.id), ends_at: c?.ends_at ?? "" })) as Lesson[]); setLoading(false);
   }, [courseId]);
   useEffect(() => { void Promise.resolve().then(load); }, [load, retryCount]);

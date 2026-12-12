@@ -120,7 +120,15 @@ export default function Home() {
           .maybeSingle();
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
         if (!cancelled && profile?.role) setAccountRole(profile.role);
-        if (profile?.role === "teacher") { router.replace("/teacher/dashboard"); return; }
+        if (profile?.role === "teacher") {
+          const { data: teacherProfile } = await supabase
+            .from("teacher_profiles")
+            .select("verification_status")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (!cancelled) router.replace(teacherProfile?.verification_status === "verified" ? "/teacher/dashboard" : "/teacher/apply");
+          return;
+        }
         if (user.user_metadata?.signup_persona === "teacher") { router.replace("/teacher/apply"); return; }
 
         const { data: entitlements } = await supabase

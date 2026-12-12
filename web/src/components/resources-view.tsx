@@ -6,7 +6,6 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 type Resource = { id: string; title: string; url: string; course: string; lecture: string };
-type Material = string | { title?: string; url?: string; name?: string };
 
 export default function ResourcesView() {
   const [resources, setResources] = useState<Resource[]>([]);
@@ -46,15 +45,22 @@ export default function ResourcesView() {
       const courseNames = new Map((courseResult.data ?? []).map((course) => [course.id, course.title]));
       const lectureById = new Map(lectures.map((lecture) => [lecture.id, lecture]));
       const rows: Resource[] = [];
-      (assetResult.data ?? []).forEach((asset) => {
+      for (const asset of assetResult.data ?? []) {
         const lecture = lectureById.get(asset.lecture_id);
-        if (!lecture || !Array.isArray(asset.materials)) return;
-        asset.materials.forEach((material: Material, index: number) => {
-          const url = typeof material === "string" ? material : material.url;
-          if (!url || !/^https?:\/\//i.test(url)) return;
+        if (!lecture || !Array.isArray(asset.materials)) continue;
+        for (const [index, material] of asset.materials.entries()) {
+          const originalUrl = typeof material === "string" ? material : material.url;
+          if (!originalUrl) continue;
+          let url = originalUrl;
+          if (originalUrl.startsWith("storage://course-content/")) {
+            const path = originalUrl.slice("storage://course-content/".length);
+            const { data, error: signingError } = await db.storage.from("course-content").createSignedUrl(path, 3600);
+            if (signingError) { if (!cancelled) setMessage(signingError.message); setLoading(false); return; }
+            url = data.signedUrl;
+          } else if (!/^https?:\/\//i.test(originalUrl)) continue;
           rows.push({ id: `${asset.lecture_id}-${index}`, title: typeof material === "string" ? "Course resource" : material.title || material.name || "Course resource", url, course: courseNames.get(lecture.course_id) ?? "Course", lecture: lecture.title });
-        });
-      });
+        }
+      }
       if (!cancelled) setResources(rows);
       setLoading(false);
     }
