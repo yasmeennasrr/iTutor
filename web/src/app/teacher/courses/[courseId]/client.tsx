@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, FileQuestion, Plus } from "lucide-react";
+import { ArrowRight, FileQuestion, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -20,6 +20,10 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [resourceTitle, setResourceTitle] = useState("");
+  const [resourceUrl, setResourceUrl] = useState("");
+  const [resourceFile, setResourceFile] = useState<File | null>(null);
   const [windowHours, setWindowHours] = useState("168");
   const [sessionTitle, setSessionTitle] = useState("");
   const [starts, setStarts] = useState("");
@@ -59,6 +63,11 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
 
   async function addLecture(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    if (videoFile && videoUrl.trim()) { setBusy(false); setError("Choose either a video file or a video URL."); return; }
+    if (resourceFile && resourceUrl.trim()) { setBusy(false); setError("Choose either a resource file or a resource link."); return; }
+    if (resourceUrl && !/^https?:\/\//i.test(resourceUrl.trim())) { setBusy(false); setError("Add a complete HTTPS link for the course resource."); return; }
+    if (videoFile && (videoFile.size > 100 * 1024 * 1024 || !["video/mp4", "video/quicktime", "video/webm"].includes(videoFile.type))) { setBusy(false); setError("Upload an MP4, MOV, or WebM video up to 100 MB."); return; }
+    if (resourceFile && (resourceFile.size > 25 * 1024 * 1024 || !["application/pdf", "application/zip", "application/x-zip-compressed", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"].includes(resourceFile.type))) { setBusy(false); setError("Upload a PDF, PPT/PPTX, DOC/DOCX, TXT, or ZIP file up to 25 MB."); return; }
     const supabase = createClient();
     const sequence = lectures.reduce((max, row) => Math.max(max, row.sequence_number), 0) + 1;
     const { data, error: e } = await supabase.from("lectures").insert({
@@ -66,10 +75,31 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
       completion_window_hours: Number(windowHours), published_at: null, status: "draft",
     }).select("id").single();
     if (e || !data) { setBusy(false); setError(e?.message ?? "Unable to create lecture."); return; }
-    const { error: assetError } = await supabase.from("lecture_assets").insert({ lecture_id: data.id, video_url: videoUrl || null, materials: [] });
+    const lectureId = data.id;
+    const uploadedPaths: string[] = [];
+    async function upload(file: File, kind: string) {
+      const safeName = file.name.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-120) || "file";
+      const path = `${lectureId}/${crypto.randomUUID()}-${kind}-${safeName}`;
+      const { error: uploadError } = await supabase.storage.from("course-content").upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      uploadedPaths.push(path);
+      return `storage://course-content/${path}`;
+    }
+    let storedVideoUrl = videoUrl.trim() || null;
+    let storedResourceUrl = resourceUrl.trim();
+    try {
+      if (videoFile) storedVideoUrl = await upload(videoFile, "video");
+      if (resourceFile) storedResourceUrl = await upload(resourceFile, "resource");
+    } catch (uploadError) {
+      if (uploadedPaths.length) await supabase.storage.from("course-content").remove(uploadedPaths);
+      await supabase.from("lectures").delete().eq("id", lectureId);
+      setBusy(false); setError(uploadError instanceof Error ? uploadError.message : "Unable to upload course files."); return;
+    }
+    const materials = storedResourceUrl ? [{ title: resourceTitle.trim() || resourceFile?.name || "Course resource", url: storedResourceUrl }] : [];
+    const { error: assetError } = await supabase.from("lecture_assets").insert({ lecture_id: lectureId, video_url: storedVideoUrl, materials });
     setBusy(false);
-    if (assetError) { setError(assetError.message); return; }
-    setTitle(""); setDescription(""); setVideoUrl(""); setNotice("Lecture draft saved."); await load();
+    if (assetError) { if (uploadedPaths.length) await supabase.storage.from("course-content").remove(uploadedPaths); await supabase.from("lectures").delete().eq("id", lectureId); setError(assetError.message); return; }
+    setTitle(""); setDescription(""); setVideoUrl(""); setVideoFile(null); setResourceTitle(""); setResourceUrl(""); setResourceFile(null); setNotice("Lecture draft saved."); await load();
   }
 
   async function publishLecture(id: string) {
@@ -128,10 +158,10 @@ export default function ManageCoursePage({ courseId }: { courseId: string }) {
 
   if (loading) return <main className="simple-page"><section className="teacher-page-content">Loading…</section></main>;
   if (!course) return <main className="simple-page"><section className="teacher-page-content"><p className="form-error">{error || "Course not found or access denied."}</p><Link href="/teacher/courses">Back to courses</Link></section></main>;
-  return <main className="simple-page"><header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><BookOpen size={20} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><Link className="text-link" href="/teacher/courses"><ArrowLeft size={14} /> Your courses</Link></header><section className="teacher-page-content"><span className="eyebrow">COURSE CONTENT · {course.status.toUpperCase()}</span><h1>{course.title}</h1><p className="application-intro">Add course content and publish lectures when ready.</p>{notice && <p className="admin-notice" role="status">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
+  return <main className="simple-page teacher-workspace-page"><section className="teacher-page-content"><Link className="text-link" href="/teacher/courses">← My courses</Link><span className="eyebrow">COURSE CONTENT · {course.status.toUpperCase()}</span><h1>{course.title}</h1><p className="application-intro">Add course content and publish lectures when ready.</p>{notice && <p className="admin-notice" role="status">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
     <div className="teacher-course-list"><h2>Lectures</h2>{lectures.length === 0 && <div className="empty-state">No lectures added yet.</div>}{lectures.map((row) => <article className="review-card" key={row.id}><strong>{row.sequence_number}. {row.title}</strong><p>{row.status}</p>{row.status === "draft" && <button className="primary-button" disabled={busy} onClick={() => void publishLecture(row.id)}>Publish lecture <ArrowRight size={14} /></button>}</article>)}</div>
     <div className="teacher-form-grid">
-      <form className="application-card teacher-course-form" onSubmit={addLecture}><span className="eyebrow"><Plus size={14} /> RECORDED CONTENT</span><h2>Add a lecture</h2><label>Title<input required value={title} onChange={(e) => setTitle(e.target.value)} /></label><label>Description<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></label><label>Video URL<input type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://…" /></label><label>Normal completion window (hours)<input type="number" min="1" required value={windowHours} onChange={(e) => setWindowHours(e.target.value)} /></label><button className="primary-button" disabled={busy}>Save lecture draft <ArrowRight size={14} /></button></form>
+      <form className="application-card teacher-course-form" onSubmit={addLecture}><span className="eyebrow"><Plus size={14} /> RECORDED CONTENT</span><h2>Add a lecture</h2><label>Title<input required value={title} onChange={(e) => setTitle(e.target.value)} /></label><label>Description<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></label><label>Upload video (MP4, MOV, WebM · up to 100 MB)<input type="file" accept="video/mp4,video/quicktime,video/webm" onChange={(e) => { setVideoFile(e.target.files?.[0] ?? null); if (e.target.files?.length) setVideoUrl(""); }} /></label><label>Or use video URL<input type="url" value={videoUrl} onChange={(e) => { setVideoUrl(e.target.value); if (e.target.value) setVideoFile(null); }} placeholder="https://…" /></label><div className="teacher-resource-fields"><span className="section-kicker">OPTIONAL COURSE RESOURCE</span><label>Resource name<input maxLength={160} value={resourceTitle} onChange={(e) => setResourceTitle(e.target.value)} placeholder="Revision notes PDF" /></label><label>Upload resource (PDF, PPT, DOC, TXT, ZIP · up to 25 MB)<input type="file" accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.zip" onChange={(e) => { setResourceFile(e.target.files?.[0] ?? null); if (e.target.files?.length) setResourceUrl(""); }} /></label><label>Or use a shareable resource link<input type="url" value={resourceUrl} onChange={(e) => { setResourceUrl(e.target.value); if (e.target.value) setResourceFile(null); }} placeholder="https://…" /></label><small>Uploaded files are kept in private storage and shared only with enrolled students.</small></div><label>Normal completion window (hours)<input type="number" min="1" required value={windowHours} onChange={(e) => setWindowHours(e.target.value)} /></label><button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save lecture draft"} <ArrowRight size={14} /></button></form>
       <form className="application-card teacher-course-form" onSubmit={addSession}><span className="eyebrow"><Plus size={14} /> LIVE CALENDAR</span><h2>Schedule a session</h2><label>Session title<input required value={sessionTitle} onChange={(e) => setSessionTitle(e.target.value)} /></label><div className="application-two-col"><label>Starts<input type="datetime-local" required value={starts} onChange={(e) => setStarts(e.target.value)} /></label><label>Ends<input type="datetime-local" required value={ends} onChange={(e) => setEnds(e.target.value)} /></label></div><label>Meeting URL<input type="url" required value={meetingUrl} onChange={(e) => setMeetingUrl(e.target.value)} /></label><label>Session price (EGP)<input type="number" min="0" step="0.01" required value={sessionPrice} onChange={(e) => setSessionPrice(e.target.value)} /></label><button className="primary-button" disabled={busy}>Add session <ArrowRight size={14} /></button></form>
     </div>
     <div className="teacher-course-list"><h2>Quizzes & exams</h2>{quizzes.length === 0 && <div className="empty-state">No quizzes have been created for this course.</div>}{quizzes.map((quiz) => <article className="review-card" key={quiz.id}><div className="review-card-heading"><span className="status-icon"><FileQuestion size={18} /></span><span><strong>{quiz.title}</strong><small>{quiz.is_prerequisite ? "Prerequisite exam" : "Practice quiz"} · Pass mark {quiz.passing_score}% · {quiz.retakes_allowed} retake(s)</small></span><span className="review-status">{quiz.published ? "published" : "draft"}</span></div></article>)}</div>
