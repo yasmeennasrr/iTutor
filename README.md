@@ -26,9 +26,18 @@ A fresh project has no administrator, so teacher applications cannot be reviewed
 2. Apply all migrations in `supabase/migrations`.
 3. Open `supabase/bootstrap_first_admin.sql`, replace `REPLACE_WITH_CONFIRMED_ADMIN_EMAIL` with that account's confirmed email, and review the account address.
 4. Run the script once in the Supabase SQL Editor as the project owner. The script temporarily disables only the role-guard trigger inside a transaction and restores it before committing.
-5. Sign in as that administrator. A separate user can register as a student, apply to teach, and submit sample credentials. The administrator can verify the application; the teacher can then create a course, add and publish its content, and publish the course for student testing.
 
 The bootstrap script is a one-time owner operation. Never expose admin promotion through public signup or an application screen.
+
+## Professor demo catalog
+
+For a non-production Supabase project, run `supabase/demo_catalog.sql` in the SQL Editor as project owner after the first administrator is bootstrapped. It creates a published recorded Biology course with a prerequisite exam and practice quiz, plus a live-only Mathematics course with two upcoming sessions. It does not create student accounts, purchases, entitlements, or progress.
+
+Then sign up and confirm a separate student account. Use that account to find both courses, try the simulated full-course checkout, test the individual live-session option, take the prerequisite and practice quizzes, and test the lesson player, calendar, support, review, and saved progress. The demo lecture uses a short public sample video to exercise playback; replace it with course media before launch. Demo sessions have no real meeting links.
+
+To exercise teacher verification as well, use a separate student account to submit an application. The administrator can review it, after which that verified teacher can create and publish a course through the teacher workspace.
+
+Do not run demo seed data in production. The script uses stable IDs and can be rerun to refresh the same two sample courses.
 
 ## Quality gate
 
