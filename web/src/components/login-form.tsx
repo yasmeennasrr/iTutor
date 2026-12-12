@@ -58,9 +58,9 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
         <span className="eyebrow auth-eyebrow">{persona === "teacher" ? "TEACHER SPACE" : "WELCOME BACK"}</span>
         <h1>{persona === "teacher" ? "Welcome back, teacher" : "Good to see you again"}</h1>
         <p className="auth-intro">{persona === "teacher" ? "Sign in to continue your teaching journey." : "Sign in to continue learning at your pace."}</p>
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>Email address<span className="auth-input"><Mail size={16} /><input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></span></label>
-          <label>Password<span className="auth-input"><LockKeyhole size={16} /><input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></span></label>
+        <form className="auth-form" autoComplete="off" onSubmit={handleSubmit}>
+          <label>Email address<span className="auth-input"><Mail size={16} /><input type="email" name="account-email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></span></label>
+          <label>Password<span className="auth-input"><LockKeyhole size={16} /><input type="password" name="account-password" autoComplete="new-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></span></label>
           {errorMessage && <p className="form-error" role="alert">{errorMessage}</p>}
           <button className="primary-button auth-submit" disabled={busy}>{busy ? "Signing in…" : "Log in"} <span>→</span></button>
         </form>
