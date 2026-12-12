@@ -34,6 +34,11 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     const { data: profile } = data.user
       ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
       : { data: null };
+    if (profile?.role === "admin") {
+      router.replace("/admin/teachers");
+      router.refresh();
+      return;
+    }
     const { data: teacherProfile } = data.user && profile?.role === "teacher"
       ? await supabase.from("teacher_profiles").select("verification_status").eq("user_id", data.user.id).maybeSingle()
       : { data: null };

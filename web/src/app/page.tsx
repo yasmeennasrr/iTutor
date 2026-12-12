@@ -112,7 +112,7 @@ export default function Home() {
         return;
       }
       if (user) {
-        if (!cancelled) { setIsSignedIn(true); setAuthResolved(true); }
+        if (!cancelled) setIsSignedIn(true);
         const { data: notificationRows } = await supabase.from("notifications").select("id,title,body,href,read_at").order("created_at", { ascending: false }).limit(5);
         if (!cancelled) setNotifications(notificationRows ?? []);
         const { data: profile } = await supabase
@@ -122,6 +122,10 @@ export default function Home() {
           .maybeSingle();
         if (!cancelled && profile?.full_name) setProfileName(profile.full_name);
         if (!cancelled && profile?.role) setAccountRole(profile.role);
+        if (profile?.role === "admin") {
+          if (!cancelled) router.replace("/admin/teachers");
+          return;
+        }
         if (profile?.role === "teacher") {
           const { data: teacherProfile } = await supabase
             .from("teacher_profiles")
@@ -132,6 +136,7 @@ export default function Home() {
           return;
         }
         if (user.user_metadata?.signup_persona === "teacher") { router.replace("/teacher/apply"); return; }
+        if (!cancelled) setAuthResolved(true);
 
         const { data: preferences } = await supabase.from("student_profiles").select("curriculum,grade,subjects").eq("user_id", user.id).maybeSingle();
         if (!cancelled) {

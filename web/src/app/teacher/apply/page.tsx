@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, Clock3, FileText, FileUp, GraduationCap, LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, Clock3, FileText, FileUp, GraduationCap, LoaderCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -21,6 +22,7 @@ const acceptedFiles = ".pdf,.png,.jpg,.jpeg,.doc,.docx";
 const maxFileSize = 10 * 1024 * 1024;
 
 export default function TeacherApplicationPage() {
+  const router = useRouter();
   const [bio, setBio] = useState("");
   const [files, setFiles] = useState<Partial<Record<CredentialKind, File>>>({});
   const [application, setApplication] = useState<Application | null>(null);
@@ -70,6 +72,24 @@ export default function TeacherApplicationPage() {
     const timer = window.setTimeout(() => void verifyApplication(), 3000);
     return () => window.clearTimeout(timer);
   }, [application?.verification_status, screen, verifyApplication]);
+
+  useEffect(() => {
+    if (screen !== "review" || application?.verification_status !== "under_review") return;
+    const timer = window.setInterval(async () => {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from("teacher_profiles").select("verification_status,bio").eq("user_id", user.id).maybeSingle();
+      if (data) setApplication(data);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [application?.verification_status, screen]);
+
+  useEffect(() => {
+    if (screen !== "review" || application?.verification_status !== "verified") return;
+    const timer = window.setTimeout(() => router.replace("/teacher/dashboard"), 1800);
+    return () => window.clearTimeout(timer);
+  }, [application?.verification_status, router, screen]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,10 +154,11 @@ export default function TeacherApplicationPage() {
   }
 
   const verified = application?.verification_status === "verified";
+  const rejected = application?.verification_status === "rejected";
+  const humanReview = application?.verification_status === "under_review";
   return <main className="simple-page teacher-application-page">
     <header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><GraduationCap size={22} /></span><span>iLearn<span className="brand-dot">.</span></span></Link></header>
     <section className={`application-card teacher-application-card ${screen === "review" ? "teacher-review-card" : ""}`}>
-      {screen === "review" && <Link className="text-link teacher-application-back" href="/teacher/dashboard"><ArrowLeft size={15} /> Back to teacher dashboard</Link>}
       <span className="eyebrow"><ShieldCheck size={14} /> TEACHER VERIFICATION</span>
       {screen === "credentials" ? <>
         <h1>Complete your application</h1>
@@ -168,14 +189,14 @@ export default function TeacherApplicationPage() {
         </form>
       </> : <div className="teacher-application-review" aria-live="polite">
         <span className={`teacher-review-icon ${verified ? "teacher-review-icon-done" : ""}`}>{verified ? <BadgeCheck size={32} /> : busy ? <LoaderCircle size={32} className="teacher-review-spinner" /> : <Clock3 size={32} />}</span>
-        <h1>{verified ? "You’re verified!" : "Application under review"}</h1>
-        <p className="application-intro">{verified ? "Your teacher account is ready." : "We’re reviewing your credentials. Your application will update automatically in a moment."}</p>
+        <h1>{verified ? "You’re verified!" : rejected ? "Application not approved" : humanReview ? "Application under review" : "Checking your application"}</h1>
+        <p className="application-intro">{verified ? "Your teacher account is ready. We’re taking you to your dashboard." : rejected ? "Your teacher application was not approved. Contact support if you think this was a mistake." : humanReview ? "The automatic credential check could not verify your degree document. An administrator will review it." : "We’re checking your credentials now."}</p>
         <ol className="teacher-review-timeline" aria-label="Application status">
           <li className="timeline-complete"><span><Check size={15} /></span><strong>Application<br />submitted</strong></li><i className={verified ? "timeline-line-done" : ""} />
-          <li className={verified ? "timeline-complete" : "timeline-current"}><span>{verified ? <Check size={15} /> : <Clock3 size={15} />}</span><strong>{verified ? "Verified" : "Under review"}</strong></li><i className={verified ? "timeline-line-done" : ""} />
+          <li className={verified ? "timeline-complete" : "timeline-current"}><span>{verified ? <Check size={15} /> : <Clock3 size={15} />}</span><strong>{verified ? "Verified" : rejected ? "Not approved" : humanReview ? "Admin review" : "Checking"}</strong></li><i className={verified ? "timeline-line-done" : ""} />
           <li className={verified ? "timeline-complete" : ""}><span>{verified ? <Check size={15} /> : "3"}</span><strong>Teacher<br />dashboard</strong></li>
         </ol>
-        <div className={`teacher-review-note ${verified ? "teacher-review-note-done" : ""}`}><ShieldCheck size={18} /><span>{verified ? "Verification complete." : busy ? "Completing automatic verification…" : "Your application has been submitted successfully."}</span></div>
+        <div className={`teacher-review-note ${verified ? "teacher-review-note-done" : ""}`}><ShieldCheck size={18} /><span>{verified ? "Verification complete. Redirecting you now…" : rejected ? "Your application status has been updated." : humanReview ? "An administrator will review your application." : busy ? "Completing automatic verification…" : "Your application has been submitted successfully."}</span></div>
         {errorMessage && <div className="teacher-review-error"><p className="form-error" role="alert">{errorMessage}</p><button className="secondary-button" onClick={() => void verifyApplication()} disabled={busy}>Try verification again</button></div>}
       </div>}
     </section>

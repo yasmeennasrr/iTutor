@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { BadgeCheck, BookOpen, CircleDollarSign, Clock3, GraduationCap, LayoutDashboard, Search, ShieldCheck, Star, Users, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+
+type Tab = "Dashboard" | "Teachers" | "Courses" | "Reviews" | "Payments";
+type Application = { user_id: string; verification_status: string; bio: string; credentials: Array<{ kind?: string; label?: string; file_name?: string; object_path?: string; content_type?: string }> };
+type Course = { id: string; teacher_id: string; title: string; subject: string; curriculum: string; grade: string; status: string; moderation_status: string; moderation_reason: string | null };
+type Review = { id: string; course_id: string; student_id: string; rating: number; body: string; created_at: string; courseTitle?: string };
+type Purchase = { id: string; student_id: string; course_id: string | null; purchase_type: string; amount: number; currency: string; payment_status: string; created_at: string; courseTitle?: string };
+
+const tabs: Array<{ label: Tab; icon: typeof LayoutDashboard }> = [
+  { label: "Dashboard", icon: LayoutDashboard }, { label: "Teachers", icon: Users },
+  { label: "Courses", icon: BookOpen }, { label: "Reviews", icon: Star }, { label: "Payments", icon: CircleDollarSign },
+];
+
+export default function AdminDashboard() {
+  const [tab, setTab] = useState<Tab>("Dashboard");
+  const [adminName, setAdminName] = useState("Admin");
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [teacherNames, setTeacherNames] = useState<Map<string, string>>(new Map());
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
+  const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [moderating, setModerating] = useState<Course | null>(null);
+  const [reason, setReason] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setMessage("");
+    if (!isSupabaseConfigured()) { setAuthorized(false); setMessage("Connect Supabase to open administration."); setLoading(false); return; }
+    const db = createClient();
+    const { data: { user }, error: authError } = await db.auth.getUser();
+    if (authError || !user) { setAuthorized(false); setMessage(authError?.message ?? "Sign in with an administrator account."); setLoading(false); return; }
+    const { data: profile, error: profileError } = await db.from("profiles").select("full_name,role").eq("id", user.id).maybeSingle();
+    if (profileError || profile?.role !== "admin") { setAuthorized(false); setMessage(profileError?.message ?? "Administrator access is required."); setLoading(false); return; }
+    setAuthorized(true);
+    setAdminName(profile.full_name?.split(" ")[0] || "Admin");
+    const results = await Promise.all([
+      db.from("teacher_profiles").select("user_id,verification_status,bio,credentials").eq("verification_status", "under_review").order("created_at", { ascending: true }),
+      db.from("courses").select("id,teacher_id,title,subject,curriculum,grade,status,moderation_status,moderation_reason").order("updated_at", { ascending: false }),
+      db.from("reviews").select("id,course_id,student_id,rating,body,created_at").eq("moderation_status", "pending").order("created_at", { ascending: true }),
+      db.from("purchases").select("id,student_id,course_id,purchase_type,amount,currency,payment_status,created_at").in("payment_status", ["paid", "refunded"]).order("created_at", { ascending: false }).limit(100),
+      db.from("profiles").select("id", { count: "exact", head: true }).eq("role", "teacher"),
+      db.from("profiles").select("id", { count: "exact", head: true }).eq("role", "student"),
+    ]);
+    const error = results.find((result) => result.error)?.error;
+    if (error) { setMessage(error.message); setLoading(false); return; }
+    const [teacherResult, courseResult, reviewResult, purchaseResult, teacherCountResult, studentCountResult] = results;
+    const applicationsData = (teacherResult.data ?? []) as Application[];
+    const courseData = (courseResult.data ?? []) as Course[];
+    const reviewData = (reviewResult.data ?? []) as Review[];
+    const purchaseData = (purchaseResult.data ?? []) as Purchase[];
+    const personIds = [...new Set([...applicationsData.map((row) => row.user_id), ...courseData.map((row) => row.teacher_id)])];
+    const personResult = personIds.length ? await db.from("profiles").select("id,full_name").in("id", personIds) : { data: [], error: null };
+    if (personResult.error) { setMessage(personResult.error.message); setLoading(false); return; }
+    const allCourseIds = [...new Set([...reviewData.map((row) => row.course_id), ...purchaseData.map((row) => row.course_id).filter((id): id is string => Boolean(id))])];
+    const courseResultNames = allCourseIds.length ? await db.from("courses").select("id,title").in("id", allCourseIds) : { data: [], error: null };
+    if (courseResultNames.error) { setMessage(courseResultNames.error.message); setLoading(false); return; }
+    const courseTitles = new Map((courseResultNames.data ?? []).map((row) => [row.id, row.title]));
+    setApplications(applicationsData);
+    setCourses(courseData);
+    setReviews(reviewData.map((row) => ({ ...row, courseTitle: courseTitles.get(row.course_id) ?? "Course" })));
+    setPurchases(purchaseData.map((row) => ({ ...row, courseTitle: row.course_id ? courseTitles.get(row.course_id) ?? "Course" : row.purchase_type.replace("_", " ") })));
+    setTeacherNames(new Map(((personResult.data ?? []) as Array<{ id: string; full_name: string }>).map((row) => [row.id, row.full_name || "Teacher"])));
+    setTeacherCount(teacherCountResult.count ?? 0);
+    setStudentCount(studentCountResult.count ?? 0);
+    setLoading(false);
+  }
+
+  const [studentCount, setStudentCount] = useState(0);
+  const [teacherCount, setTeacherCount] = useState(0);
+  useEffect(() => { void load(); }, []);
+
+  const filteredCourses = useMemo(() => courses.filter((course) => `${course.title} ${course.subject} ${course.curriculum} ${course.grade} ${teacherNames.get(course.teacher_id) ?? ""}`.toLowerCase().includes(search.toLowerCase())), [courses, search, teacherNames]);
+  async function reviewTeacher(userId: string, decision: "verified" | "rejected") {
+    setBusyId(userId);
+    const { error } = await createClient().rpc("review_teacher_application", { p_teacher_id: userId, p_decision: decision });
+    setBusyId("");
+    if (error) setMessage(error.message); else { await load(); setMessage(`Teacher application ${decision}.`); }
+  }
+  async function moderateCourse(action: "flag" | "remove") {
+    if (!moderating) return;
+    setBusyId(moderating.id);
+    const { error } = await createClient().rpc("admin_moderate_course", { p_course_id: moderating.id, p_action: action, p_reason: reason });
+    setBusyId("");
+    if (error) { setMessage(error.message); return; }
+    const successMessage = action === "remove" ? "Course removed from the student catalog. The teacher was notified." : "Course flagged. The teacher was notified.";
+    setModerating(null); setReason(""); await load(); setMessage(successMessage);
+  }
+  async function moderateReview(id: string, decision: "approved" | "rejected") {
+    setBusyId(id);
+    const { error } = await createClient().from("reviews").update({ moderation_status: decision }).eq("id", id);
+    setBusyId(""); if (error) setMessage(error.message); else { await load(); setMessage(`Review ${decision}.`); }
+  }
+  async function refund(id: string) {
+    setBusyId(id); const { error } = await createClient().rpc("simulate_refund", { p_purchase_id: id }); setBusyId("");
+    if (error) setMessage(error.message); else { await load(); setMessage("Simulated refund completed and course access revoked."); }
+  }
+  async function openCredential(path?: string) {
+    if (!path) return;
+    const { data, error } = await createClient().storage.from("teacher-credentials").createSignedUrl(path, 60);
+    if (error) setMessage(error.message); else if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  const totalRevenue = purchases.filter((purchase) => purchase.payment_status === "paid").reduce((sum, purchase) => sum + Number(purchase.amount), 0);
+  const totalTeachers = teacherCount || courses.reduce((set, course) => set.add(course.teacher_id), new Set<string>()).size;
+  return <main className="admin-shell">
+    <aside className="admin-sidebar"><Link href="/admin/teachers" className="brand"><span className="brand-mark"><ShieldCheck size={20} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><div className="admin-nav">{tabs.map(({ label, icon: Icon }) => <button key={label} className={tab === label ? "admin-nav-item active" : "admin-nav-item"} onClick={() => setTab(label)}><Icon size={16} />{label}</button>)}</div><div className="admin-sidebar-footer"><span className="admin-avatar">{adminName.slice(0, 1).toUpperCase()}</span><span><strong>{adminName}</strong><small>Administrator</small></span><Link href="/login" onClick={async (event) => { event.preventDefault(); await createClient().auth.signOut(); window.location.assign("/login"); }} aria-label="Sign out">Sign out</Link></div></aside>
+    <section className="admin-main"><header className="admin-topbar"><div><span className="eyebrow"><ShieldCheck size={14} /> ADMIN WORKSPACE</span><h1>{tab === "Dashboard" ? `Welcome, ${adminName}!` : tab}</h1></div><label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search teachers, courses, users…" /></label></header>
+      <p className="application-intro">{tab === "Dashboard" ? "Here’s an overview of iLearn and the items that need your attention." : tab === "Teachers" ? "Review applications that could not be automatically verified." : tab === "Courses" ? "Courses publish without admin approval. Flag issues or remove a course from the student catalog." : tab === "Reviews" ? "Moderate student reviews reported to the platform." : "Review simulated payments and issue refunds when needed."}</p>
+      {message && <p className={authorized ? "admin-notice" : "form-error"} role="status">{message}</p>}
+      {loading && <p role="status">Loading administration data…</p>}
+      {!loading && authorized === false && <p className="form-error" role="alert">{message || "Administrator access is required."}</p>}
+      {authorized && !loading && <>
+        {tab === "Dashboard" && <>
+          <div className="admin-stat-grid"><article><Users /><strong>{totalTeachers}</strong><span>Teachers</span></article><article><BookOpen /><strong>{courses.length}</strong><span>Courses</span></article><article><GraduationCap /><strong>{studentCount}</strong><span>Students</span></article><article><CircleDollarSign /><strong>EGP {totalRevenue.toLocaleString("en-EG", { maximumFractionDigits: 0 })}</strong><span>Paid transactions shown</span></article></div>
+          <section className="admin-panel"><h2>Needs attention</h2><button onClick={() => setTab("Teachers")}><span><Users size={16} />{applications.length} teacher applications need human review</span><b>→</b></button><button onClick={() => setTab("Courses")}><span><BookOpen size={16} />{courses.filter((course) => course.moderation_status !== "clear").length} flagged or removed courses</span><b>→</b></button><button onClick={() => setTab("Reviews")}><span><Star size={16} />{reviews.length} student reviews awaiting moderation</span><b>→</b></button><p className="admin-policy-note">Teachers and courses publish automatically when eligible. Admins handle exceptions and reports.</p></section>
+        </>}
+        {tab === "Teachers" && <section className="admin-panel"><h2>Teacher applications · human review</h2>{applications.length === 0 ? <div className="empty-state">No applications need human review.</div> : applications.map((application) => <article className="admin-record" key={application.user_id}><div><strong>{teacherNames.get(application.user_id) ?? "Teacher application"}</strong><p>{application.bio || "No teaching introduction provided."}</p><div className="admin-credential-list">{(application.credentials ?? []).map((credential, index) => <div key={`${credential.kind ?? "credential"}-${index}`}><span><strong>{credential.label || credential.kind || "Credential"}</strong><small>{credential.file_name || "Document attached"}</small></span><button className="text-link" onClick={() => void openCredential(credential.object_path)}>View document</button></div>)}</div></div><div className="admin-actions"><button className="reject-button" disabled={busyId === application.user_id} onClick={() => void reviewTeacher(application.user_id, "rejected")}><X size={14} /> Reject</button><button className="primary-button" disabled={busyId === application.user_id} onClick={() => void reviewTeacher(application.user_id, "verified")}><BadgeCheck size={14} /> Verify</button></div></article>)}</section>}
+        {tab === "Courses" && <section className="admin-panel"><h2>Course catalog</h2>{filteredCourses.length === 0 ? <div className="empty-state">No courses match this search.</div> : filteredCourses.map((course) => <article className="admin-record" key={course.id}><div><strong>{course.title}</strong><small>{teacherNames.get(course.teacher_id) ?? "Teacher"} · {course.curriculum} · {course.grade} · {course.subject}</small><p>Status: {course.status}{course.moderation_status !== "clear" ? ` · ${course.moderation_status}: ${course.moderation_reason}` : ""}</p></div><div className="admin-actions"><button className="secondary-button" onClick={() => { setModerating(course); setReason(""); }}>Flag / remove</button></div></article>)}</section>}
+        {tab === "Reviews" && <section className="admin-panel"><h2>Student reviews</h2>{reviews.length === 0 ? <div className="empty-state">No reviews are waiting for moderation.</div> : reviews.map((row) => <article className="admin-record" key={row.id}><div><strong>{row.courseTitle} · {row.rating}/5</strong><small>Student {row.student_id} · {new Date(row.created_at).toLocaleString()}</small><p>{row.body || "No written comment."}</p></div><div className="admin-actions"><button className="reject-button" disabled={busyId === row.id} onClick={() => void moderateReview(row.id, "rejected")}><X size={14} /> Reject</button><button className="primary-button" disabled={busyId === row.id} onClick={() => void moderateReview(row.id, "approved")}><BadgeCheck size={14} /> Approve</button></div></article>)}</section>}
+        {tab === "Payments" && <section className="admin-panel"><h2>Simulated payments</h2>{purchases.length === 0 ? <div className="empty-state">Paid purchases will appear here after checkout.</div> : purchases.map((purchase) => <article className="admin-record" key={purchase.id}><div><strong>{purchase.courseTitle} · {purchase.currency} {Number(purchase.amount).toFixed(2)}</strong><small>{purchase.purchase_type.replace("_", " ")} · {new Date(purchase.created_at).toLocaleString()}</small><p>{purchase.payment_status} · Student {purchase.student_id}</p></div>{purchase.payment_status === "paid" && <button className="reject-button" disabled={busyId === purchase.id} onClick={() => void refund(purchase.id)}>Issue simulated refund</button>}</article>)}</section>}
+      </>}
+    </section>
+    {moderating && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="course-action-title"><button className="admin-modal-close" onClick={() => setModerating(null)} aria-label="Close"><X size={18} /></button><h2 id="course-action-title">Course moderation</h2><p>{moderating.title}</p><label>Reason for the teacher<textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={4} maxLength={1000} required rows={4} placeholder="Explain the issue found in this course" /></label><div className="admin-actions"><button className="secondary-button" disabled={busyId === moderating.id || reason.trim().length < 4} onClick={() => void moderateCourse("flag")}>Flag course</button><button className="reject-button" disabled={busyId === moderating.id || reason.trim().length < 4} onClick={() => void moderateCourse("remove")}>Remove from catalog</button></div></section></div>}
+  </main>;
+}
