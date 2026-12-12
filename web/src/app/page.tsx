@@ -36,6 +36,7 @@ import CourseLearningView from "@/components/course-learning-view";
 import LandingPage from "@/components/landing-page";
 import ResourcesView from "@/components/resources-view";
 import StudentInsightsView from "@/components/student-insights-view";
+import { studentSubjects } from "@/lib/student-options";
 
 type Course = {
   id: string;
@@ -56,6 +57,7 @@ type Course = {
 };
 type NotificationItem = { id: string; title: string; body: string; href: string | null; read_at: string | null };
 type StudentSupportRequest = { id: string; course_id: string; subject: string; message: string; status: string; created_at: string; courseTitle?: string };
+type StudentPreferences = { curriculum: string; grade: string; subjects: string[] };
 
 const courses: Course[] = [];
 
@@ -74,9 +76,9 @@ export default function Home() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
-  const [curriculumFilter, setCurriculumFilter] = useState("");
-  const [gradeFilter, setGradeFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
+  const [studentPreferences, setStudentPreferences] = useState<StudentPreferences | null>(null);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [courseData, setCourseData] = useState<Course[]>(courses);
   const [catalogLoadError, setCatalogLoadError] = useState(() =>
     isSupabaseConfigured() ? "" : "Supabase is not connected, so course data cannot be loaded.",
@@ -130,6 +132,14 @@ export default function Home() {
           return;
         }
         if (user.user_metadata?.signup_persona === "teacher") { router.replace("/teacher/apply"); return; }
+
+        const { data: preferences } = await supabase.from("student_profiles").select("curriculum,grade,subjects").eq("user_id", user.id).maybeSingle();
+        if (!cancelled) {
+          setStudentPreferences(preferences?.curriculum && preferences?.grade
+            ? { curriculum: preferences.curriculum, grade: preferences.grade, subjects: preferences.subjects ?? [] }
+            : null);
+          setPreferencesLoaded(true);
+        }
 
         const { data: entitlements } = await supabase
           .from("entitlements")
@@ -237,11 +247,10 @@ export default function Home() {
       : courseData.filter((course) => activeCourseIds.includes(course.id));
     return source.filter((course) =>
       `${course.title} ${course.subject} ${course.teacher}`.toLowerCase().includes(query.toLowerCase())
-      && (!curriculumFilter || course.curriculum === curriculumFilter)
-      && (!gradeFilter || course.grade === gradeFilter)
+      && (activeNav !== "Explore courses" || Boolean(studentPreferences && course.curriculum === studentPreferences.curriculum && course.grade === studentPreferences.grade))
       && (!subjectFilter || course.subject === subjectFilter),
     );
-  }, [activeNav, activeCourseIds, courseData, query, curriculumFilter, gradeFilter, subjectFilter]);
+  }, [activeNav, activeCourseIds, courseData, query, studentPreferences, subjectFilter]);
 
   const pageTitle = activeNav === "Overview" ? "Home" : activeNav === "My learning" ? "My courses" : activeNav === "Explore courses" ? "Browse courses" : activeNav;
   const nextCourse = courseData.find((course) => activeCourseIds?.includes(course.id) && course.progress < 100);
@@ -340,7 +349,7 @@ export default function Home() {
           ) : activeNav === "Support" ? (
             <SupportView courses={courseData.filter((course) => Boolean(course.teacherId) && Boolean(activeCourseIds?.includes(course.id)))} />
           ) : activeNav === "Profile" ? (
-            <ProfileView />
+            <ProfileView onPreferencesSaved={(preferences) => { setStudentPreferences(preferences); setPreferencesLoaded(true); setSubjectFilter(""); }} />
           ) : (
             <>
               <section className="welcome-row">
@@ -382,7 +391,7 @@ export default function Home() {
                   <div><div className="section-kicker">{activeNav === "Explore courses" ? "FIND YOUR NEXT CLASS" : "KEEP THE MOMENTUM"}</div><h2>{activeNav === "Explore courses" ? "Explore courses" : activeNav === "Overview" ? "My courses" : "My learning"}</h2></div>
                   <button className="text-link" onClick={() => setActiveNav(activeNav === "Explore courses" ? "My learning" : "Explore courses")}>{activeNav === "Explore courses" ? "My learning" : "Browse courses"} <ArrowRight size={15} /></button>
                 </div>
-                {activeNav === "Explore courses" && <div className="course-filter-row"><label><span>Curriculum</span><select value={curriculumFilter} onChange={(event) => setCurriculumFilter(event.target.value)}><option value="">All curricula</option>{[...new Set(courseData.map((course) => course.curriculum).filter((value): value is string => Boolean(value)))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Subject</span><select value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)}><option value="">All subjects</option>{[...new Set(courseData.map((course) => course.subject))].sort().map((value) => <option key={value}>{value}</option>)}</select></label><label><span>Grade</span><select value={gradeFilter} onChange={(event) => setGradeFilter(event.target.value)}><option value="">All grades</option>{[...new Set(courseData.map((course) => course.grade).filter((value): value is string => Boolean(value)))].sort().map((value) => <option key={value}>{value}</option>)}</select></label>{(curriculumFilter || gradeFilter || subjectFilter) && <button className="text-link" onClick={() => { setCurriculumFilter(""); setGradeFilter(""); setSubjectFilter(""); }}>Clear filters</button>}</div>}
+                {activeNav === "Explore courses" && <div className="course-filter-row"><label><span>Your curriculum</span><span className="filter-static">{studentPreferences?.curriculum ?? (preferencesLoaded ? "Set in your profile" : "Loading…")}</span></label><label><span>Subject</span><select value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)}><option value="">All subjects</option>{studentSubjects.map((value) => <option key={value} value={value}>{value}</option>)}</select></label><label><span>Your grade</span><span className="filter-static">{studentPreferences?.grade ?? (preferencesLoaded ? "Set in your profile" : "Loading…")}</span></label>{subjectFilter && <button className="text-link" onClick={() => setSubjectFilter("")}>Clear subject</button>}</div>}
                 {catalogLoadError && <p className="form-error" role="alert">{catalogLoadError} <button type="button" className="text-link" onClick={() => setWorkspaceRefresh((current) => current + 1)}>Try again <ArrowRight size={15} /></button></p>}
                 <div className="course-grid">
                   {visibleCourses.map((course) => <CourseCard key={course.id} course={course} onOpen={() => setActiveCourse(course)} />)}
@@ -392,8 +401,7 @@ export default function Home() {
                       <p>Try another search term.</p>
                       <button className="text-link" onClick={() => setQuery("")}>Clear search</button>
                     </> : activeNav === "Explore courses" ? <>
-                      <strong>No published courses are available yet.</strong>
-                      <p>Published courses will appear here when teachers make them available.</p>
+                      {!preferencesLoaded ? <><strong>Loading your study preferences…</strong></> : !studentPreferences ? <><strong>Add your curriculum and grade to your profile.</strong><p>We’ll use them to show courses for your study program.</p><button className="text-link" onClick={() => setActiveNav("Profile")}>Update profile</button></> : <><strong>No courses match your study preferences yet.</strong><p>Published courses for {studentPreferences.curriculum}, {studentPreferences.grade} will appear here when teachers make them available.</p></>}
                     </> : <>
                       <strong>You haven’t enrolled in a course yet.</strong>
                       <p>Explore the catalog and use simulated checkout to add a course to your learning space.</p>

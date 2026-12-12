@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isValidStudentName, studentCurricula, studentGrades, studentSubjects } from "@/lib/student-options";
 
-export default function ProfileView() {
+export default function ProfileView({ onPreferencesSaved }: { onPreferencesSaved?: (preferences: { curriculum: string; grade: string; subjects: string[] }) => void }) {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [email, setEmail] = useState("");
@@ -51,6 +51,7 @@ export default function ProfileView() {
     const { error: preferenceError } = await supabase.from("student_profiles").upsert({ user_id: userId, curriculum, grade, subjects });
     setBusy(false);
     if (nameError || preferenceError) { setMessage(nameError?.message ?? preferenceError?.message ?? "Unable to save."); return; }
+    onPreferencesSaved?.({ curriculum, grade, subjects });
     setMessage("Profile saved.");
   }
   async function signOut() { await createClient().auth.signOut(); router.push("/login"); router.refresh(); }
