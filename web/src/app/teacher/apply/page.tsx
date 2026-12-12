@@ -143,7 +143,7 @@ export default function TeacherApplicationPage() {
 
   const verified = application?.verification_status === "verified";
   return <main className="simple-page teacher-application-page">
-    <header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><GraduationCap size={22} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><Link className="text-link" href="/teacher/dashboard">Back to teacher dashboard</Link></header>
+    <header className="simple-header"><Link className="brand" href="/"><span className="brand-mark"><GraduationCap size={22} /></span><span>iLearn<span className="brand-dot">.</span></span></Link></header>
     <section className={`application-card teacher-application-card ${screen === "review" ? "teacher-review-card" : ""}`}>
       <span className="eyebrow"><ShieldCheck size={14} /> TEACHER VERIFICATION</span>
       {screen === "credentials" ? <>
