@@ -6,11 +6,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { ArrowRight, BookOpenCheck, Plus, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { studentCurricula, studentGrades, studentSubjects } from "@/lib/student-options";
 
 type CourseRow = {
   id: string;
   title: string;
   subject: string;
+  curriculum: string;
+  grade: string;
   delivery_type: "recorded" | "live_only" | "hybrid";
   status: "draft" | "published" | "archived";
   course_price: number;
@@ -73,7 +76,7 @@ export default function TeacherCoursesPage() {
       return;
     }
     const { data, error: courseError } = await supabase.from("courses")
-      .select("id, title, subject, delivery_type, status, course_price, starts_at, ends_at")
+      .select("id, title, subject, curriculum, grade, delivery_type, status, course_price, starts_at, ends_at")
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false });
     if (courseError) {
@@ -112,6 +115,8 @@ export default function TeacherCoursesPage() {
     event.preventDefault();
     setError("");
     setNotice("");
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const publishImmediately = submitter?.value === "publish";
     if (!isSupabaseConfigured()) {
       setError("Connect Supabase before creating a course.");
       return;
@@ -144,12 +149,34 @@ export default function TeacherCoursesPage() {
       ends_at: end.toISOString(),
       status: "draft",
     }).select("id").single();
-    setBusy(false);
     if (insertError) {
+      setBusy(false);
       setError(insertError.message);
       return;
     }
-    if (!createdCourse) { setError("Course saved, but its content page could not be opened. Choose it from My courses."); await load(); return; }
+    if (!createdCourse) { setBusy(false); setError("Course saved, but its content page could not be opened. Choose it from My courses."); await load(); return; }
+    setTitle("");
+    setSubject("");
+    setCurriculum("");
+    setGrade("");
+    setDescription("");
+    setPrice("0");
+    setStartsAt("");
+    setEndsAt("");
+    if (publishImmediately) {
+      const { error: publishError } = await supabase.from("courses").update({ status: "published" }).eq("id", createdCourse.id);
+      setBusy(false);
+      if (publishError) {
+        setNotice("The course was saved as a draft.");
+        setError("Add and publish the required course content, then publish it from your course list.");
+        await load();
+        return;
+      }
+      setNotice("Course published to the catalog.");
+      await load();
+      return;
+    }
+    setBusy(false);
     router.push(`/teacher/courses/${createdCourse.id}`);
   }
 
@@ -191,7 +218,7 @@ export default function TeacherCoursesPage() {
           <div className="teacher-course-filters" aria-label="Filter courses">{(["all", "published", "draft"] as const).map((filter) => <button type="button" key={filter} className={courseFilter === filter ? "selected" : ""} onClick={() => setCourseFilter(filter)}>{filter === "all" ? "All Courses" : filter === "published" ? "Published" : "Drafts"} ({filter === "all" ? courses.length : courses.filter((course) => course.status === filter).length})</button>)}</div>
           {!loading && !loadError && courses.length === 0 && <div className="empty-state">You haven’t created a course yet.</div>}
           {courses.filter((course) => courseFilter === "all" || course.status === courseFilter).map((course) => <article className="review-card" key={course.id}>
-            <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
+            <div className="review-card-heading"><span className="status-icon"><BookOpenCheck size={19} /></span><span><strong>{course.title}</strong><small>{course.curriculum} · {course.grade} · {course.subject} · {course.delivery_type.replace("_", " ")}</small></span><span className="review-status">{course.status}</span></div>
             <p>EGP {Number(course.course_price).toFixed(2)} · {new Date(course.starts_at).toLocaleDateString()} – {new Date(course.ends_at).toLocaleDateString()}</p><Link className="text-link" href={"/teacher/courses/" + course.id}>Manage content <ArrowRight size={14} /></Link>
             {course.status === "draft" && <button className="primary-button" disabled={busy} onClick={() => void publishCourse(course.id)}>Publish course <ArrowRight size={15} /></button>}
           </article>)}
@@ -211,11 +238,11 @@ export default function TeacherCoursesPage() {
           <label>Course title<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
           <label>Description<textarea required maxLength={4000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
           <div className="application-two-col">
-            <label>Subject<input required maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
-            <label>Curriculum<input required maxLength={100} value={curriculum} onChange={(event) => setCurriculum(event.target.value)} /></label>
+            <label>Subject<select required value={subject} onChange={(event) => setSubject(event.target.value)}><option value="" disabled>Select subject</option>{studentSubjects.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
+            <label>Curriculum<select required value={curriculum} onChange={(event) => setCurriculum(event.target.value)}><option value="" disabled>Select curriculum</option>{studentCurricula.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
           </div>
           <div className="application-two-col">
-            <label>Grade<input required maxLength={40} value={grade} onChange={(event) => setGrade(event.target.value)} /></label>
+            <label>Grade<select required value={grade} onChange={(event) => setGrade(event.target.value)}><option value="" disabled>Select grade</option>{studentGrades.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
             <label>Delivery type<select value={deliveryType} onChange={(event) => setDeliveryType(event.target.value as typeof deliveryType)}><option value="recorded">Recorded</option><option value="live_only">Live only</option><option value="hybrid">Hybrid</option></select></label>
           </div>
           <div className="application-two-col">
@@ -226,7 +253,11 @@ export default function TeacherCoursesPage() {
             <label>Course starts<input type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></label>
             <label>Course ends<input type="datetime-local" required value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
           </div>
-          <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save course draft"} <ArrowRight size={15} /></button>
+          <p className="simulation-note">Publishing requires course content: a published lecture for recorded courses, a future session for live-only courses, and both for hybrid courses. If content is not ready yet, the course will be saved as a draft.</p>
+          <div className="teacher-course-submit-actions">
+            <button className="secondary-button" type="submit" name="courseAction" value="draft" disabled={busy}>{busy ? "Saving…" : "Save as draft"}</button>
+            <button className="primary-button" type="submit" name="courseAction" value="publish" disabled={busy}>{busy ? "Saving…" : "Publish now"} <ArrowRight size={15} /></button>
+          </div>
         </form>
       </>}
     </section>
