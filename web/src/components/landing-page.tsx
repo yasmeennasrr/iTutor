@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, GraduationCap, LockKeyhole, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, GraduationCap, UserRound } from "lucide-react";
 
 export default function LandingPage() {
   return (
@@ -26,7 +26,6 @@ export default function LandingPage() {
             <Link className="primary-button" href="/signup?role=student">Join as a student <ArrowRight size={16} /></Link>
             <Link className="secondary-button" href="/login?role=student">Student log in</Link>
           </div>
-          <div className="landing-trust"><LockKeyhole size={14} /> Secure accounts · Simulated checkout for the professor demo</div>
         </div>
         <div className="landing-illustration" aria-hidden="true">
           <div className="landing-glow" />
@@ -53,7 +52,7 @@ export default function LandingPage() {
           </div>
         </article>
       </section>
-      <footer className="landing-footer"><span>iLearn · A calmer way to learn and teach</span><Link href="/signup?role=teacher">Want to become a teacher?</Link></footer>
+      <footer className="landing-footer"><span>iLearn · A calmer way to learn and teach</span></footer>
     </main>
   );
 }
