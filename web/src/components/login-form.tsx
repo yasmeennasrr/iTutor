@@ -34,8 +34,11 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     const { data: profile } = data.user
       ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
       : { data: null };
+    const { data: teacherProfile } = data.user && profile?.role === "teacher"
+      ? await supabase.from("teacher_profiles").select("verification_status").eq("user_id", data.user.id).maybeSingle()
+      : { data: null };
     const defaultDestination = profile?.role === "teacher"
-      ? "/teacher/dashboard"
+      ? teacherProfile?.verification_status === "verified" ? "/teacher/dashboard" : "/teacher/apply"
       : persona === "teacher" ? "/teacher/apply" : "/";
     router.replace(safeInternalRedirect(requestedNext, defaultDestination));
     router.refresh();
