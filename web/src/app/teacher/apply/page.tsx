@@ -169,13 +169,13 @@ export default function TeacherApplicationPage() {
       </> : <div className="teacher-application-review" aria-live="polite">
         <span className={`teacher-review-icon ${verified ? "teacher-review-icon-done" : ""}`}>{verified ? <BadgeCheck size={32} /> : busy ? <LoaderCircle size={32} className="teacher-review-spinner" /> : <Clock3 size={32} />}</span>
         <h1>{verified ? "You’re verified!" : "Application under review"}</h1>
-        <p className="application-intro">{verified ? "Your teacher account is ready. You can return to your dashboard whenever you’re ready." : "We’re reviewing your credentials. Your application will update automatically in a moment."}</p>
+        <p className="application-intro">{verified ? "Your teacher account is ready." : "We’re reviewing your credentials. Your application will update automatically in a moment."}</p>
         <ol className="teacher-review-timeline" aria-label="Application status">
           <li className="timeline-complete"><span><Check size={15} /></span><strong>Application<br />submitted</strong></li><i className={verified ? "timeline-line-done" : ""} />
           <li className={verified ? "timeline-complete" : "timeline-current"}><span>{verified ? <Check size={15} /> : <Clock3 size={15} />}</span><strong>{verified ? "Verified" : "Under review"}</strong></li><i className={verified ? "timeline-line-done" : ""} />
           <li className={verified ? "timeline-complete" : ""}><span>{verified ? <Check size={15} /> : "3"}</span><strong>Teacher<br />dashboard</strong></li>
         </ol>
-        <div className={`teacher-review-note ${verified ? "teacher-review-note-done" : ""}`}><ShieldCheck size={18} /><span>{verified ? "Verification complete. This page will stay open until you choose to leave." : busy ? "Completing automatic verification…" : "Your application has been submitted successfully."}</span></div>
+        <div className={`teacher-review-note ${verified ? "teacher-review-note-done" : ""}`}><ShieldCheck size={18} /><span>{verified ? "Verification complete." : busy ? "Completing automatic verification…" : "Your application has been submitted successfully."}</span></div>
         {errorMessage && <div className="teacher-review-error"><p className="form-error" role="alert">{errorMessage}</p><button className="secondary-button" onClick={() => void verifyApplication()} disabled={busy}>Try verification again</button></div>}
       </div>}
     </section>
