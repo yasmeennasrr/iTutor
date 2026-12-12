@@ -10,8 +10,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 const sections = [
   { label: "Dashboard", href: "/teacher/dashboard", icon: LayoutDashboard },
   { label: "My Courses", href: "/teacher/courses", icon: BookOpenCheck },
-  { label: "Create Course", href: "/teacher/courses", icon: GraduationCap },
-  { label: "Support", href: "/teacher/courses", icon: UsersRound },
+  { label: "Create Course", href: "/teacher/create-course", icon: GraduationCap },
+  { label: "Support", href: "/teacher/support", icon: UsersRound },
   { label: "Earnings", href: "/teacher/earnings", icon: CircleDollarSign },
   { label: "Analytics", href: "/teacher/analytics", icon: ChartNoAxesCombined },
   { label: "Live Sessions", href: "/teacher/sessions", icon: CalendarDays },
@@ -42,9 +42,7 @@ export default function TeacherLayout({ children }: Readonly<{ children: React.R
       <span className="teacher-nav-caption">TEACHER WORKSPACE</span>
       <nav className="teacher-side-nav" aria-label="Teacher workspace">
         {sections.map(({ label, href, icon: Icon }) => {
-          const active = href === "/teacher/courses"
-            ? pathname === href && label === "My Courses"
-            : pathname === href || (href !== "/teacher/dashboard" && pathname.startsWith(`${href}/`));
+          const active = pathname === href || (href !== "/teacher/dashboard" && pathname.startsWith(`${href}/`));
           return <Link key={label} className={`teacher-side-link${active ? " active" : ""}`} aria-current={active ? "page" : undefined} href={href}><Icon size={16} />{label}</Link>;
         })}
       </nav>
