@@ -341,7 +341,7 @@ export default function Home() {
         </header>
 
         <div className="page-content">
-          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} /> : activeNav === "Calendar" ? (
+          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} onBuyLecture={(lectureId) => { const course = courseData.find((item) => item.id === learningCourseId); if (!course) return; const url = new URL(window.location.href); url.searchParams.set("checkoutCourse", course.id); url.searchParams.set("checkoutType", "lecture"); url.searchParams.set("checkoutLecture", lectureId); window.history.replaceState(null, "", url.pathname + url.search); setLearningCourseId(""); setActiveCourse(course); }} /> : activeNav === "Calendar" ? (
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
@@ -409,7 +409,7 @@ export default function Home() {
                       {!preferencesLoaded ? <><strong>Loading your study preferences…</strong></> : !studentPreferences ? <><strong>Add your curriculum and grade to your profile.</strong><p>We’ll use them to show courses for your study program.</p><button className="text-link" onClick={() => setActiveNav("Profile")}>Update profile</button></> : <><strong>No courses match your study preferences yet.</strong><p>Published courses for {studentPreferences.curriculum}, {studentPreferences.grade} will appear here when teachers make them available.</p></>}
                     </> : <>
                       <strong>You haven’t enrolled in a course yet.</strong>
-                      <p>Explore the catalog and use simulated checkout to add a course to your learning space.</p>
+                      <p>Explore the catalog and choose the course access that works for you.</p>
                       <button className="primary-button small-button" onClick={() => setActiveNav("Explore courses")}>Explore courses <ArrowRight size={14} /></button>
                     </>}
                   </div>}
@@ -525,31 +525,50 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
   const router = useRouter();
   const [sessions, setSessions] = useState<Array<{ id: string; title: string; starts_at: string; session_price: number }>>([]);
   const [selectedSession, setSelectedSession] = useState("");
-  const [purchaseType, setPurchaseType] = useState<"course" | "live_session">("course");
+  const [purchaseType, setPurchaseType] = useState<"course" | "lecture" | "live_session">("course");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [hasAccess, setHasAccess] = useState(hasExistingAccess);
+  const [courseEnrolled, setCourseEnrolled] = useState(false);
+  const [lectures, setLectures] = useState<Array<{ id: string; title: string; sequence_number: number; price: number }>>([]);
+  const [ownedLectureIds, setOwnedLectureIds] = useState<string[]>([]);
+  const [selectedLecture, setSelectedLecture] = useState("");
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const supabase = createSupabaseClient();
     void Promise.resolve().then(async () => {
-      const { data: data } = course.deliveryType === "live_only" ? await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at") : { data: [] };
-      const upcoming = (data ?? []).filter((session) => new Date(session.starts_at).getTime() > Date.now());
+      const { data: sessionRows } = course.deliveryType === "live_only"
+        ? await supabase.from("live_sessions").select("id,title,starts_at,session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at")
+        : { data: [] };
+      const upcoming = (sessionRows ?? []).filter((session) => new Date(session.starts_at).getTime() > Date.now());
       setSessions(upcoming);
+      const { data: lectureRows } = course.deliveryType !== "live_only"
+        ? await supabase.from("lectures").select("id,title,sequence_number,price").eq("course_id", course.id).eq("status", "published").order("sequence_number")
+        : { data: [] };
+      setLectures((lectureRows ?? []).map((row) => ({ ...row, price: Number(row.price) })));
       const params = new URLSearchParams(window.location.search);
       const requestedSession = params.get("checkoutSession");
-      const sessionChoice = requestedSession && upcoming.some((session) => session.id === requestedSession)
-        ? requestedSession
-        : upcoming[0]?.id;
+      const sessionChoice = requestedSession && upcoming.some((session) => session.id === requestedSession) ? requestedSession : upcoming[0]?.id;
       if (sessionChoice) setSelectedSession(sessionChoice);
       if (params.get("checkoutType") === "live_session" && course.deliveryType === "live_only") setPurchaseType("live_session");
+      const lectureChoice = params.get("checkoutLecture");
+      if (lectureChoice && (lectureRows ?? []).some((lecture) => lecture.id === lectureChoice)) {
+        setPurchaseType("lecture");
+        setSelectedLecture(lectureChoice);
+      } else if ((lectureRows ?? []).length) {
+        setSelectedLecture((current) => current || (lectureRows ?? [])[0].id);
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: courseAccess } = await supabase.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", course.id).is("revoked_at", null).limit(1);
-        const { data: sessionAccess } = upcoming.length ? await supabase.from("entitlements").select("id").eq("student_id", user.id).is("revoked_at", null).in("live_session_id", upcoming.map((session) => session.id)).limit(1) : { data: [] };
-        if (courseAccess?.length || sessionAccess?.length) setHasAccess(true);
+        const { data: accessRows } = await supabase.from("entitlements").select("course_id,lecture_id,live_session_id").eq("student_id", user.id).is("revoked_at", null);
+        const ownsCourse = (accessRows ?? []).some((row) => row.course_id === course.id);
+        const ownedIds = (accessRows ?? []).map((row) => row.lecture_id).filter((id): id is string => Boolean(id && (lectureRows ?? []).some((lecture) => lecture.id === id)));
+        const ownsSession = (accessRows ?? []).some((row) => upcoming.some((session) => session.id === row.live_session_id));
+        setCourseEnrolled(ownsCourse);
+        setOwnedLectureIds(ownedIds);
+        if (ownsCourse || ownedIds.length || ownsSession) setHasAccess(true);
       }
     });
   }, [course.deliveryType, course.id]);
@@ -557,10 +576,8 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
   async function purchase() {
     setError("");
     setNotice("");
-    if (!isSupabaseConfigured()) {
-      setError("The Supabase project has not been connected yet.");
-      return;
-    }
+    if (!isSupabaseConfigured()) { setError("The course catalog is not available right now."); return; }
+    if (purchaseType === "lecture" && !selectedLecture) { setError("Choose a lecture first."); return; }
     const supabase = createSupabaseClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
@@ -568,43 +585,60 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
       returnTo.searchParams.set("checkoutCourse", course.id);
       returnTo.searchParams.set("checkoutType", purchaseType);
       if (purchaseType === "live_session" && selectedSession) returnTo.searchParams.set("checkoutSession", selectedSession);
+      if (purchaseType === "lecture" && selectedLecture) returnTo.searchParams.set("checkoutLecture", selectedLecture);
       router.push("/login?next=" + encodeURIComponent(returnTo.pathname + returnTo.search));
       return;
     }
-    if (!course.teacherId || !course.deliveryType) {
-      setError("This sample course is not connected to the live catalog.");
-      return;
-    }
+    if (!course.teacherId || !course.deliveryType) { setError("This course is not available for purchase right now."); return; }
     setBusy(true);
     const { data: purchaseData, error: purchaseError } = await supabase.rpc("create_simulated_purchase", {
       p_purchase_type: purchaseType,
       p_course_id: purchaseType === "course" ? course.id : null,
-      p_lecture_id: null,
+      p_lecture_id: purchaseType === "lecture" ? selectedLecture : null,
       p_live_session_id: purchaseType === "live_session" ? selectedSession : null,
     });
-    if (purchaseError || !purchaseData) {
-      setBusy(false);
-      setError(purchaseError?.message ?? "Unable to start checkout.");
-      return;
-    }
-    const { data: paidData, error: paymentError } = await supabase.rpc("simulate_payment", {
-      p_purchase_id: purchaseData.id,
-      p_succeeds: true,
-    });
+    if (purchaseError || !purchaseData) { setBusy(false); setError(purchaseError?.message ?? "Unable to start checkout."); return; }
+    const { data: paidData, error: paymentError } = await supabase.rpc("simulate_payment", { p_purchase_id: purchaseData.id, p_succeeds: true });
     setBusy(false);
-    if (paymentError) {
-      setError(paymentError.message);
-      return;
-    }
-    if (paidData?.payment_status !== "paid") {
-      setError("The simulated payment did not complete. Try again.");
-      return;
-    }
+    if (paymentError) { setError(paymentError.message); return; }
+    if (paidData?.payment_status !== "paid") { setError("The payment could not be completed. Try again."); return; }
     setNotice("Purchase complete. Your learning access is ready.");
     setHasAccess(true);
+    if (purchaseType === "course") setCourseEnrolled(true);
+    if (purchaseType === "lecture" && selectedLecture) setOwnedLectureIds((ids) => [...new Set([...ids, selectedLecture])]);
     onPurchased();
   }
 
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button><div className={"modal-cover cover-" + course.color}><span className="cover-symbol">{course.subject.charAt(0)}</span></div><span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p><p className="modal-description">{course.deliveryType === "live_only" ? "Choose full-course access or reserve one upcoming session." : "Continue with full-course access."}</p>{course.deliveryType === "live_only" && <div className="purchase-options"><label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label><label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>Single session</strong><small>Choose one upcoming session</small></span></label>{purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}</div>}{course.deliveryType !== "live_only" && <div className="purchase-total"><span>Full course</span><strong>EGP {(course.price ?? 0).toFixed(2)}</strong></div>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}{hasAccess ? <button className="primary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button> : <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession)} onClick={() => void purchase()}>{busy ? "Processing…" : "Continue to simulated checkout"} <ArrowRight size={15} /></button>}<p className="simulation-note">Demo checkout: no real payment details are collected.</p></section></div>;
+  const liveOnly = course.deliveryType === "live_only";
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="course-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button className="modal-close icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button>
+      <div className={"modal-cover cover-" + course.color}><span className="cover-symbol">{course.subject.charAt(0)}</span></div>
+      <span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p>
+      <p className="modal-description">{liveOnly ? "Choose access to all scheduled sessions or select one session." : "Choose full course access to unlock every lecture, or purchase lectures individually."}</p>
+      {courseEnrolled && !liveOnly && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all lectures included</strong></div>}
+      {liveOnly && !courseEnrolled && <div className="purchase-options">
+        <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
+        <label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>One session</strong><small>Choose a scheduled session</small></span></label>
+        {purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}
+      </div>}
+      {!liveOnly && courseEnrolled && <div className="purchase-options"><div className="section-kicker">COURSE LECTURES</div>{lectures.map((lecture) => <div className="purchase-option" key={lecture.id}><span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>Included with your course</small></span><b>Included</b></div>)}</div>}
+      {!liveOnly && !courseEnrolled && <div className="purchase-options">
+        <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="recorded-purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Whole course</strong><small>All {lectures.length} published lectures</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
+        <div className="section-kicker">CHOOSE AN INDIVIDUAL LECTURE</div>
+        {lectures.map((lecture) => {
+          const owned = ownedLectureIds.includes(lecture.id);
+          return <label className={"purchase-option " + (purchaseType === "lecture" && selectedLecture === lecture.id ? "purchase-option-selected" : "")} key={lecture.id}>
+            <input type="radio" name="recorded-purchase" checked={owned || (purchaseType === "lecture" && selectedLecture === lecture.id)} disabled={owned} onChange={() => { setPurchaseType("lecture"); setSelectedLecture(lecture.id); }} />
+            <span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>{owned ? "In your learning space" : "Single lecture access"}</small></span><b>{owned ? "Owned" : "EGP " + lecture.price.toFixed(2)}</b>
+          </label>;
+        })}
+        {!lectures.length && <p className="calendar-empty">Published lectures will appear here when available.</p>}
+      </div>}
+      {liveOnly && courseEnrolled && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all sessions included</strong></div>}
+      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}
+      {hasAccess && <button className="secondary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button>}
+      {!courseEnrolled && <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession) || (purchaseType === "lecture" && (!selectedLecture || ownedLectureIds.includes(selectedLecture)))} onClick={() => void purchase()}>{busy ? "Processing…" : purchaseType === "course" ? "Buy full course" : purchaseType === "lecture" ? "Buy this lecture" : "Complete purchase"} <ArrowRight size={15} /></button>}
+    </section>
+  </div>;
 }
-
