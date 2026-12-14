@@ -518,7 +518,8 @@ function SupportView({ courses }: { courses: Course[] }) {
     } finally { setBusy(false); }
   }
 
-  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">Enroll in a course before contacting its teacher.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div><div className="support-history"><h2>Your requests</h2>{loadingRequests && <p role="status">Loading your requests…</p>}{historyError && <p className="form-error" role="alert">{historyError} <button type="button" className="text-link" onClick={() => setRetryHistory((count) => count + 1)}>Retry</button></p>}{requests.map((request) => <article className="review-card" key={request.id}><div className="review-card-heading"><span><strong>{request.subject}</strong><small>{request.courseTitle ?? courses.find((course) => course.id === request.course_id)?.title ?? "Course"} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div><p>{request.message}</p></article>)}{!loadingRequests && !historyError && !requests.length && <p className="support-empty">Your submitted questions and their status will appear here.</p>}</div></section>;
+  return <section className="subpage"><div className="eyebrow"><LifeBuoy size={14} /> WE’RE HERE TO HELP</div><div className="subpage-heading"><div><h1>Course support</h1><p>Questions go to the teacher responsible for that course.</p></div></div><div className="support-layout"><div className="support-card"><h2>Send a course question</h2><p>Choose a course so your message reaches the right teacher.</p>{sent ? <div className="success-message"><Check size={18} /> Your request was sent and linked to its course.</div> : <form onSubmit={submit}><label>Course<select required value={courseId} onChange={(event) => setCourseId(event.target.value)}><option value="" disabled>Select a course</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label><label>Subject<input required maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="What do you need help with?" /></label><label>Message<textarea required maxLength={4000} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a few details so your teacher can help..." /></label>{!accessResolved && <p className="calendar-empty">Checking your course access…</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" disabled={busy || courses.length === 0}>{busy ? "Sending…" : "Send request"} <ArrowRight size={15} /></button>{courses.length === 0 && <p className="support-empty">Enroll in a course before contacting its teacher.</p>}</form>}</div><div className="support-aside"><span className="support-illustration"><LifeBuoy size={30} /></span><h3>Help from your teacher</h3><p>Each request stays connected to its course, so your teacher has the context they need.</p></div></div><div className="support-history"><h2>Your requests</h2>{loadingRequests && <p role="status">Loading your requests…</p>}{historyError && <p className="form-error" role="alert">{historyError} <button type="button" className="text-link" onClick={() => setRetryHistory((count) => count + 1)}>Retry</button></p>}{requests.map((request) => <article className="review-card" key={request.id}><div className="review-card-heading"><span><strong>{request.subject}</strong><small>{request.courseTitle ?? courses.find((course) => course.id === request.course_id)?.title ?? "Course"} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div><p>{request.message}</p></article>)}{!loadingRequests && !historyError && !requests.length && <p className="support-empty">Your submitted questions and their status will appear here.</p>}</div></section>;
 }
 
 function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCourse }: { course: Course; hasExistingAccess: boolean; onPurchased: () => void; onClose: () => void; onOpenCourse: () => void }) {
@@ -531,12 +532,13 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
   const [error, setError] = useState("");
   const [hasAccess, setHasAccess] = useState(hasExistingAccess);
   const [courseEnrolled, setCourseEnrolled] = useState(false);
+  const [accessResolved, setAccessResolved] = useState(false);
   const [lectures, setLectures] = useState<Array<{ id: string; title: string; sequence_number: number; price: number }>>([]);
   const [ownedLectureIds, setOwnedLectureIds] = useState<string[]>([]);
   const [selectedLecture, setSelectedLecture] = useState("");
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured()) { setAccessResolved(true); return; }
     const supabase = createSupabaseClient();
     void Promise.resolve().then(async () => {
       const { data: sessionRows } = course.deliveryType === "live_only"
@@ -570,6 +572,7 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
         setOwnedLectureIds(ownedIds);
         if (ownsCourse || ownedIds.length || ownsSession) setHasAccess(true);
       }
+      setAccessResolved(true);
     });
   }, [course.deliveryType, course.id]);
 
@@ -617,13 +620,13 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
       <span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p>
       <p className="modal-description">{liveOnly ? "Choose access to all scheduled sessions or select one session." : "Choose full course access to unlock every lecture, or purchase lectures individually."}</p>
       {courseEnrolled && !liveOnly && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all lectures included</strong></div>}
-      {liveOnly && !courseEnrolled && <div className="purchase-options">
+      {liveOnly && accessResolved && !courseEnrolled && <div className="purchase-options">
         <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
         <label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>One session</strong><small>Choose a scheduled session</small></span></label>
         {purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}
       </div>}
-      {!liveOnly && courseEnrolled && <div className="purchase-options"><div className="section-kicker">COURSE LECTURES</div>{lectures.map((lecture) => <div className="purchase-option" key={lecture.id}><span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>Included with your course</small></span><b>Included</b></div>)}</div>}
-      {!liveOnly && !courseEnrolled && <div className="purchase-options">
+      {!liveOnly && courseEnrolled && accessResolved && <div className="purchase-options"><div className="section-kicker">COURSE LECTURES</div>{lectures.map((lecture) => <div className="purchase-option" key={lecture.id}><span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>Included with your course</small></span><b>Included</b></div>)}</div>}
+      {!liveOnly && accessResolved && !courseEnrolled && <div className="purchase-options">
         <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="recorded-purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Whole course</strong><small>All {lectures.length} published lectures</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
         <div className="section-kicker">CHOOSE AN INDIVIDUAL LECTURE</div>
         {lectures.map((lecture) => {
@@ -635,10 +638,10 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
         })}
         {!lectures.length && <p className="calendar-empty">Published lectures will appear here when available.</p>}
       </div>}
-      {liveOnly && courseEnrolled && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all sessions included</strong></div>}
+      {liveOnly && courseEnrolled && accessResolved && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all sessions included</strong></div>}
       {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}
       {hasAccess && <button className="secondary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button>}
-      {!courseEnrolled && <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession) || (purchaseType === "lecture" && (!selectedLecture || ownedLectureIds.includes(selectedLecture)))} onClick={() => void purchase()}>{busy ? "Processing…" : purchaseType === "course" ? "Buy full course" : purchaseType === "lecture" ? "Buy this lecture" : "Complete purchase"} <ArrowRight size={15} /></button>}
+      {accessResolved && !courseEnrolled && <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession) || (purchaseType === "lecture" && (!selectedLecture || ownedLectureIds.includes(selectedLecture)))} onClick={() => void purchase()}>{busy ? "Processing…" : purchaseType === "course" ? "Buy full course" : purchaseType === "lecture" ? "Buy this lecture" : "Complete purchase"} <ArrowRight size={15} /></button>}
     </section>
   </div>;
 }
