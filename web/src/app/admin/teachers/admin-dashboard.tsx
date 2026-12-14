@@ -26,6 +26,7 @@ export default function AdminDashboard() {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [teacherNames, setTeacherNames] = useState<Map<string, string>>(new Map());
   const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [message, setMessage] = useState("");
@@ -39,7 +40,8 @@ export default function AdminDashboard() {
     if (!isSupabaseConfigured()) { setAuthorized(false); setMessage("Connect Supabase to open administration."); setLoading(false); return; }
     const db = createClient();
     const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user) { setAuthorized(false); setMessage(authError?.message ?? "Sign in with an administrator account."); setLoading(false); return; }
+    if (!user) { setAuthorized(false); setNeedsSignIn(true); setMessage("Sign in with your administrator account to continue."); setLoading(false); return; }
+    if (authError) { setAuthorized(false); setMessage(authError.message); setLoading(false); return; }
     const { data: profile, error: profileError } = await db.from("profiles").select("full_name,role").eq("id", user.id).maybeSingle();
     if (profileError || profile?.role !== "admin") { setAuthorized(false); setMessage(profileError?.message ?? "Administrator access is required."); setLoading(false); return; }
     setAuthorized(true);
@@ -119,7 +121,7 @@ export default function AdminDashboard() {
       <p className="application-intro">{tab === "Dashboard" ? "Here’s an overview of iLearn and the items that need your attention." : tab === "Teachers" ? "Review applications that could not be automatically verified." : tab === "Courses" ? "Courses publish without admin approval. Flag issues or remove a course from the student catalog." : tab === "Reviews" ? "Moderate student reviews reported to the platform." : "Review simulated payments and issue refunds when needed."}</p>
       {message && <p className={authorized ? "admin-notice" : "form-error"} role="status">{message}</p>}
       {loading && <p role="status">Loading administration data…</p>}
-      {!loading && authorized === false && <p className="form-error" role="alert">{message || "Administrator access is required."}</p>}
+      {!loading && authorized === false && <div className="form-error" role="alert"><p>{message || "Administrator access is required."}</p>{needsSignIn && <Link className="primary-button" href="/login?next=%2Fadmin%2Fteachers">Sign in</Link>}</div>}
       {authorized && !loading && <>
         {tab === "Dashboard" && <>
           <div className="admin-stat-grid"><article><Users /><strong>{totalTeachers}</strong><span>Teachers</span></article><article><BookOpen /><strong>{courses.length}</strong><span>Courses</span></article><article><GraduationCap /><strong>{studentCount}</strong><span>Students</span></article><article><CircleDollarSign /><strong>EGP {totalRevenue.toLocaleString("en-EG", { maximumFractionDigits: 0 })}</strong><span>Paid transactions shown</span></article></div>
