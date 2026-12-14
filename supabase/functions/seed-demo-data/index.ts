@@ -367,7 +367,7 @@ Deno.serve(async (req: Request) => {
           reviewed_at: null,
         });
       } else {
-        teacherCredentialRows.push({ user_id: teacher.id, verification_status: "verified", bio: teacher.bio, reviewed_at: new Date().toISOString() });
+        teacherCredentialRows.push({ user_id: teacher.id, verification_status: "verified", bio: teacher.bio, credentials: [], reviewed_at: new Date().toISOString() });
       }
     }
 
