@@ -531,13 +531,13 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
   const [error, setError] = useState("");
   const [hasAccess, setHasAccess] = useState(hasExistingAccess);
   const [courseEnrolled, setCourseEnrolled] = useState(false);
-  const [accessResolved, setAccessResolved] = useState(false);
+  const [accessResolved, setAccessResolved] = useState(() => !isSupabaseConfigured());
   const [lectures, setLectures] = useState<Array<{ id: string; title: string; sequence_number: number; price: number }>>([]);
   const [ownedLectureIds, setOwnedLectureIds] = useState<string[]>([]);
   const [selectedLecture, setSelectedLecture] = useState("");
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) { setAccessResolved(true); return; }
+    if (!isSupabaseConfigured()) return;
     const supabase = createSupabaseClient();
     void Promise.resolve().then(async () => {
       const { data: sessionRows } = course.deliveryType === "live_only"
