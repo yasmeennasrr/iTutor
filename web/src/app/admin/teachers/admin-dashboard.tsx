@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, BookOpen, CircleDollarSign, Clock3, GraduationCap, LayoutDashboard, Search, ShieldCheck, Star, Users, X } from "lucide-react";
+import { BadgeCheck, BookOpen, CircleDollarSign, GraduationCap, LayoutDashboard, Search, ShieldCheck, Star, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
@@ -80,7 +80,7 @@ export default function AdminDashboard() {
 
   const [studentCount, setStudentCount] = useState(0);
   const [teacherCount, setTeacherCount] = useState(0);
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, []);
 
   const filteredCourses = useMemo(() => courses.filter((course) => `${course.title} ${course.subject} ${course.curriculum} ${course.grade} ${teacherNames.get(course.teacher_id) ?? ""}`.toLowerCase().includes(search.toLowerCase())), [courses, search, teacherNames]);
   async function reviewTeacher(userId: string, decision: "verified" | "rejected") {
