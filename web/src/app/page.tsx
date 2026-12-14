@@ -531,6 +531,7 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
   const [error, setError] = useState("");
   const [hasAccess, setHasAccess] = useState(hasExistingAccess);
   const [courseEnrolled, setCourseEnrolled] = useState(false);
+  const [accessResolved, setAccessResolved] = useState(() => !isSupabaseConfigured());
   const [lectures, setLectures] = useState<Array<{ id: string; title: string; sequence_number: number; price: number }>>([]);
   const [ownedLectureIds, setOwnedLectureIds] = useState<string[]>([]);
   const [selectedLecture, setSelectedLecture] = useState("");
@@ -570,6 +571,7 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
         setOwnedLectureIds(ownedIds);
         if (ownsCourse || ownedIds.length || ownsSession) setHasAccess(true);
       }
+      setAccessResolved(true);
     });
   }, [course.deliveryType, course.id]);
 
@@ -617,13 +619,13 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
       <span className="course-subject">{course.subject}</span><h2 id="modal-title">{course.title}</h2><p className="modal-teacher">Taught by {course.teacher}</p>
       <p className="modal-description">{liveOnly ? "Choose access to all scheduled sessions or select one session." : "Choose full course access to unlock every lecture, or purchase lectures individually."}</p>
       {courseEnrolled && !liveOnly && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all lectures included</strong></div>}
-      {liveOnly && !courseEnrolled && <div className="purchase-options">
+      {liveOnly && accessResolved && !courseEnrolled && <div className="purchase-options">
         <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Full course</strong><small>Access all included sessions</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
         <label className={"purchase-option " + (purchaseType === "live_session" ? "purchase-option-selected" : "")}><input type="radio" name="purchase" checked={purchaseType === "live_session"} onChange={() => setPurchaseType("live_session")} /><span><strong>One session</strong><small>Choose a scheduled session</small></span></label>
         {purchaseType === "live_session" && <select aria-label="Upcoming session" required value={selectedSession} onChange={(event) => setSelectedSession(event.target.value)}><option value="">Choose a session</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.title} · {new Date(session.starts_at).toLocaleString()} · EGP {Number(session.session_price).toFixed(2)}</option>)}</select>}
       </div>}
-      {!liveOnly && courseEnrolled && <div className="purchase-options"><div className="section-kicker">COURSE LECTURES</div>{lectures.map((lecture) => <div className="purchase-option" key={lecture.id}><span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>Included with your course</small></span><b>Included</b></div>)}</div>}
-      {!liveOnly && !courseEnrolled && <div className="purchase-options">
+      {!liveOnly && courseEnrolled && accessResolved && <div className="purchase-options"><div className="section-kicker">COURSE LECTURES</div>{lectures.map((lecture) => <div className="purchase-option" key={lecture.id}><span><strong>{lecture.sequence_number}. {lecture.title}</strong><small>Included with your course</small></span><b>Included</b></div>)}</div>}
+      {!liveOnly && accessResolved && !courseEnrolled && <div className="purchase-options">
         <label className={"purchase-option " + (purchaseType === "course" ? "purchase-option-selected" : "")}><input type="radio" name="recorded-purchase" checked={purchaseType === "course"} onChange={() => setPurchaseType("course")} /><span><strong>Whole course</strong><small>All {lectures.length} published lectures</small></span><b>EGP {(course.price ?? 0).toFixed(2)}</b></label>
         <div className="section-kicker">CHOOSE AN INDIVIDUAL LECTURE</div>
         {lectures.map((lecture) => {
@@ -635,10 +637,10 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
         })}
         {!lectures.length && <p className="calendar-empty">Published lectures will appear here when available.</p>}
       </div>}
-      {liveOnly && courseEnrolled && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all sessions included</strong></div>}
-      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}
+      {liveOnly && courseEnrolled && accessResolved && <div className="purchase-total"><span>Course access</span><strong>Enrolled · all sessions included</strong></div>}
+      {!accessResolved && <p className="calendar-empty">Checking your course access…</p>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="success-message" role="status"><Check size={16} />{notice}</p>}
       {hasAccess && <button className="secondary-button modal-action" onClick={onOpenCourse}>Open course <ArrowRight size={15} /></button>}
-      {!courseEnrolled && <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession) || (purchaseType === "lecture" && (!selectedLecture || ownedLectureIds.includes(selectedLecture)))} onClick={() => void purchase()}>{busy ? "Processing…" : purchaseType === "course" ? "Buy full course" : purchaseType === "lecture" ? "Buy this lecture" : "Complete purchase"} <ArrowRight size={15} /></button>}
+      {accessResolved && !courseEnrolled && <button className="primary-button modal-action" disabled={busy || (purchaseType === "live_session" && !selectedSession) || (purchaseType === "lecture" && (!selectedLecture || ownedLectureIds.includes(selectedLecture)))} onClick={() => void purchase()}>{busy ? "Processing…" : purchaseType === "course" ? "Buy full course" : purchaseType === "lecture" ? "Buy this lecture" : "Complete purchase"} <ArrowRight size={15} /></button>}
     </section>
   </div>;
 }
