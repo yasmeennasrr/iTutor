@@ -175,6 +175,7 @@ const fakeStudents = studentNames.map((name, index) => ({
   name,
   index,
 }));
+const demoLogins = [...teacherSeeds.map((teacher) => teacher.email), ...fakeStudents.map((student) => student.email)];
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -199,7 +200,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: previousRun, error: previousRunError } = await admin.from("demo_seed_runs").select("summary").eq("seed_name", seedName).maybeSingle();
     if (previousRunError) throw previousRunError;
-    if (previousRun) return json({ success: true, alreadySeeded: true, summary: previousRun.summary, demoPassword });
+    if (previousRun) return json({ success: true, alreadySeeded: true, summary: previousRun.summary, demoPassword, demoLogins });
 
     const { data: markers, error: markerError } = await admin.from("demo_seed_records").select("record_key,record_id");
     if (markerError) throw markerError;
@@ -694,13 +695,7 @@ Deno.serve(async (req: Request) => {
 
     return json({
       success: true, alreadySeeded: false, summary, demoPassword,
-      demoLogins: [
-        "admin@ilearn.com",
-        "omarnasr@gmail.com",
-        "yasmeennasr@aucegypt.edu",
-        ...teacherSeeds.map((teacher) => teacher.email),
-        ...fakeStudents.map((student) => student.email),
-      ],
+      demoLogins,
     });
   } catch (error) {
     console.error("Demo seed failed", error);
