@@ -533,7 +533,6 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
-    if (hasExistingAccess) setHasAccess(true);
     const supabase = createSupabaseClient();
     void Promise.resolve().then(async () => {
       const { data: data } = course.deliveryType === "live_only" ? await supabase.from("live_sessions").select("id, title, starts_at, session_price").eq("course_id", course.id).eq("status", "scheduled").order("starts_at") : { data: [] };
@@ -553,7 +552,7 @@ function CourseModal({ course, hasExistingAccess, onPurchased, onClose, onOpenCo
         if (courseAccess?.length || sessionAccess?.length) setHasAccess(true);
       }
     });
-  }, [course.deliveryType, course.id, hasExistingAccess]);
+  }, [course.deliveryType, course.id]);
 
   async function purchase() {
     setError("");
