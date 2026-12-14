@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -45,6 +45,7 @@ const teacherSeeds = [
   { email: "teacher12@demo.ilearn.test", name: "Dr. Mina Hatem", bio: "Prospective mathematics teacher specializing in functions and algebra for senior secondary students.", verification_status: "under_review" },
 ];
 
+type AuthUserRecord = { id: string; email?: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> };
 type Topic = { title: string; summary: string; points: string[] };
 type CourseSeed = {
   teacher: number;
@@ -222,11 +223,11 @@ Deno.serve(async (req: Request) => {
       newMarkers.clear();
     };
 
-    const userMap = new Map<string, { id: string; email: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }>();
+    const userMap = new Map<string, AuthUserRecord>();
     for (let page = 1; page <= 20; page++) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw error;
-      for (const user of data.users) if (user.email) userMap.set(user.email.toLowerCase(), user as typeof userMap extends Map<string, infer V> ? V : never);
+      for (const user of data.users) if (user.email) userMap.set(user.email.toLowerCase(), user as AuthUserRecord);
       if (data.users.length < 1000) break;
     }
     async function account(email: string, name: string, persona: "student" | "teacher") {
@@ -243,12 +244,12 @@ Deno.serve(async (req: Request) => {
           app_metadata: { demo_seed: seedName },
         });
         if (error || !data.user) throw error ?? new Error("Could not create demo user " + email);
-        user = data.user as typeof userMap extends Map<string, infer V> ? V : never;
+        user = data.user as AuthUserRecord;
         userMap.set(email.toLowerCase(), user);
       }
-      recordIds.set("user:" + email.toLowerCase(), user.id);
-      const remembered = newMarkers.get("user:" + email.toLowerCase());
-      if (!recordIds.get("user:" + email.toLowerCase()) || remembered) newMarkers.set("user:" + email.toLowerCase(), user.id);
+      const userKey = "user:" + email.toLowerCase();
+      if (!recordIds.has(userKey)) newMarkers.set(userKey, user.id);
+      recordIds.set(userKey, user.id);
       return user;
     }
 
@@ -502,9 +503,10 @@ Deno.serve(async (req: Request) => {
       const selected = [];
       const first = candidates[student.index % candidates.length];
       selected.push(first);
-      if (candidates.length > 1) selected.push(candidates[(student.index * 2 + 1) % candidates.length]);
-      const fallback = availableCourses[(student.index * 5 + 3) % availableCourses.length];
-      if (!selected.some((course) => course.id === fallback.id)) selected.push(fallback);
+      if (candidates.length > 1) {
+        const second = candidates[(student.index * 2 + 1) % candidates.length];
+        if (!selected.some((course) => course.id === second.id)) selected.push(second);
+      }
       for (const course of selected) {
         if (course.delivery_type === "live_only") {
           const courseSessions = sessionByCourse.get(course.id) ?? [];
@@ -530,7 +532,9 @@ Deno.serve(async (req: Request) => {
     for (const [courseIndex, course] of availableCourses.entries()) {
       let enrolledIds = purchasedByCourse.get(course.id) ?? [];
       if (enrolledIds.length < 2) {
-        const picks = [students[courseIndex % students.length], students[(courseIndex + 13) % students.length]];
+        const eligible = students.filter((student) => student.curriculum === course.curriculum);
+        const group = eligible.length ? eligible : students;
+        const picks = [group[courseIndex % group.length], group[(courseIndex + 1) % group.length]];
         for (const student of picks) {
           if (!purchaseByStudentCourse.has(student.id + ":" + course.id)) {
             if (course.delivery_type === "live_only") {
@@ -628,14 +632,15 @@ Deno.serve(async (req: Request) => {
 
     await saveMarkers();
 
-    const uploadJobs = pdfTasks.map(async (task) => {
-      const separator = task.path.indexOf(":");
-      const bucket = task.path.slice(0, separator);
-      const path = task.path.slice(separator + 1);
-      const { error } = await admin.storage.from(bucket).upload(path, task.bytes, { contentType: "application/pdf", upsert: true, cacheControl: "3600" });
-      if (error) throw error;
-    });
-    for (const batch of chunks(uploadJobs, 8)) await Promise.all(batch);
+    for (const batch of chunks(pdfTasks, 8)) {
+      await Promise.all(batch.map(async (task) => {
+        const separator = task.path.indexOf(":");
+        const bucket = task.path.slice(0, separator);
+        const path = task.path.slice(separator + 1);
+        const { error } = await admin.storage.from(bucket).upload(path, task.bytes, { contentType: "application/pdf", upsert: true, cacheControl: "3600" });
+        if (error) throw error;
+      }));
+    }
 
     const write = async (table: string, rows: unknown[], onConflict = "id") => {
       if (!rows.length) return;
