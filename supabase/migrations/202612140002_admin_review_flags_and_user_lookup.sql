@@ -9,6 +9,7 @@ update public.reviews
 set moderation_status = 'approved'
 where moderation_status = 'pending';
 
+drop policy if exists "admins moderate reviews" on public.reviews;
 drop policy if exists "entitled students submit pending reviews" on public.reviews;
 drop policy if exists "entitled students publish reviews" on public.reviews;
 create policy "entitled students publish reviews" on public.reviews
