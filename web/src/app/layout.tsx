@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import AuthHistoryGuard from "@/components/auth-history-guard";
 
 export const metadata: Metadata = {
   title: "iLearn | Learn with confidence",
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><AuthHistoryGuard />{children}</body>
     </html>
   );
 }
