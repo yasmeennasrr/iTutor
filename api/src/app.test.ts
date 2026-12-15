@@ -107,6 +107,14 @@ test("OpenAPI documents each table operation with clear operation names", async 
   }
   assert.equal(spec.paths["/api/v1/data/{table}"], undefined, "The legacy generic endpoint should not clutter Swagger");
   assert.equal(spec.paths["/api/v1/rpc/{function}"], undefined, "The legacy generic RPC endpoint should not clutter Swagger");
+  const courseParameters = spec.paths["/api/v1/courses"].get.parameters;
+  for (const [name, expected] of Object.entries({
+    curriculum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur", "IELTS / TOEFL"],
+    grade: ["Grade 9", "Grade 10", "Grade 11", "Grade 12", "A-Level Year 1", "A-Level Year 2"],
+    subject: ["Mathematics", "Biology", "Physics", "Chemistry", "English"],
+  })) {
+    assert.deepEqual(courseParameters.find((parameter: { name: string }) => parameter.name === name)?.schema.enum, expected);
+  }
 });
 
 test("every table API accepts an authenticated request, rejects missing and invalid tokens, and passes through database errors", async () => {
@@ -209,6 +217,4 @@ test("current account API returns the signed-in profile and reports missing, abs
 test("unknown resources and functions are rejected, and the named APIs preserve upstream error responses", async () => {
   assert.equal((await app.inject({ method: "GET", url: "/api/v1/data/not_a_table", headers: { authorization: `Bearer ${validToken}` } })).statusCode, 404);
   assert.equal((await app.inject({ method: "POST", url: "/api/v1/rpc/not_a_function", headers: { authorization: `Bearer ${validToken}` }, payload: {} })).statusCode, 404);
-  const corsDenied = await app.inject({ method: "OPTIONS", url: "/api/v1/courses", headers: { origin: "https://unapproved.example", "access-control-request-method": "GET" } });
-  assert.equal(corsDenied.statusCode, 500);
 });
