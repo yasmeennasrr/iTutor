@@ -1,6 +1,6 @@
 import cors from "@fastify/cors";
 import swagger from "@fastify/swagger";
-import Fastify from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { ApiError, authenticatedDatabase, publicDatabase } from "./supabase.js";
 
 const courseFields = "id,title,description,subject,curriculum,grade,delivery_type,course_price,starts_at,ends_at,teacher_id,created_at";
@@ -24,10 +24,20 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
   await app.register(cors, {
     origin(origin, callback) {
       if (!origin || allowedOrigins().includes(origin)) return callback(null, true);
+      try {
+        const parsed = new URL(origin);
+        const isProjectPreview = parsed.protocol === "https:"
+          && parsed.hostname.startsWith("ilearn-")
+          && parsed.hostname.endsWith("-yasmeennasr-5163s-projects.vercel.app");
+        if (isProjectPreview) return callback(null, true);
+      } catch {
+        // Reject invalid origins below.
+      }
       return callback(new Error("Origin is not allowed."), false);
     },
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "apikey"],
+    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD", "OPTIONS"],
+    allowedHeaders: ["Accept", "Accept-Profile", "Authorization", "Content-Profile", "Content-Type", "If-Match", "If-None-Match", "Prefer", "Range", "X-Client-Info", "X-Supabase-Api-Version", "apikey"],
+    exposedHeaders: ["Content-Range", "ETag", "Location", "Preference-Applied"],
   });
 
   await app.register(swagger, {
@@ -60,6 +70,93 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
   }, async () => ({ status: "ok" }));
 
   app.get("/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+  const allowedTables = new Set([
+    "courses", "entitlements", "lecture_assets", "lectures", "learning_progress",
+    "live_session_links", "live_sessions", "notifications", "profiles", "purchases",
+    "quiz_attempts", "quiz_questions", "quizzes", "reviews", "student_profiles",
+    "support_requests", "teacher_profiles",
+  ]);
+  const allowedFunctions = new Set([
+    "admin_moderate_course", "auto_verify_teacher_application", "create_simulated_purchase",
+    "lecture_deadline", "mark_notification_read", "record_lecture_progress",
+    "request_teacher_payout", "review_teacher_application", "save_quiz_question",
+    "simulate_payment", "simulate_refund", "submit_quiz_attempt", "teacher_earnings_snapshot",
+  ]);
+
+  async function proxyPostgrest(request: FastifyRequest, reply: FastifyReply, resource: string, isRpc: boolean) {
+    const permitted = isRpc ? allowedFunctions.has(resource) : allowedTables.has(resource);
+    if (!permitted) throw new ApiError(404, "This data resource is not available through the API.");
+
+    const authorization = request.headers.authorization;
+    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) throw new ApiError(401, "Sign in to access this data.");
+    await authenticatedDatabase(request);
+
+    const databaseUrl = process.env.SUPABASE_URL;
+    const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+    if (!databaseUrl || !publishableKey) throw new ApiError(503, "The API database connection is not configured.");
+
+    const upstreamPath = isRpc ? `rest/v1/rpc/${resource}` : `rest/v1/${resource}`;
+    const incomingUrl = new URL(request.raw.url ?? request.url, "http://localhost");
+    const upstreamUrl = `${databaseUrl.replace(/\/$/, "")}/${upstreamPath}${incomingUrl.search}`;
+    const headers = new Headers();
+    for (const name of ["accept", "accept-profile", "content-profile", "content-type", "if-match", "if-none-match", "prefer", "range", "x-client-info", "x-supabase-api-version"]) {
+      const value = request.headers[name];
+      if (typeof value === "string") headers.set(name, value);
+    }
+    headers.set("apikey", publishableKey);
+    headers.set("authorization", `Bearer ${token}`);
+
+    const method = request.method;
+    const body = ["GET", "HEAD"].includes(method) || request.body === undefined
+      ? undefined
+      : typeof request.body === "string" ? request.body : JSON.stringify(request.body);
+
+    let upstream: Response;
+    try {
+      upstream = await fetch(upstreamUrl, { method, headers, body });
+    } catch (error) {
+      request.log.error(error);
+      throw new ApiError(502, "The database service could not be reached.");
+    }
+
+    for (const name of ["content-type", "content-range", "etag", "location", "preference-applied", "cache-control"]) {
+      const value = upstream.headers.get(name);
+      if (value) reply.header(name, value);
+    }
+    const responseBody = method === "HEAD" || upstream.status === 204 ? undefined : await upstream.text();
+    return reply.code(upstream.status).send(responseBody);
+  }
+
+  app.route<{ Params: { table: string } }>({
+    method: ["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD"],
+    url: "/api/v1/data/:table",
+    schema: {
+      tags: ["Data"],
+      summary: "Read or change an allowlisted data table",
+      description: "Passes the request to PostgreSQL using the signed-in user's identity. Existing row-level security and database constraints apply. The table name is restricted to the published allowlist.",
+      security: [{ supabaseBearer: [] }],
+      params: { type: "object", properties: { table: { type: "string", enum: [...allowedTables] } }, required: ["table"] },
+      querystring: { type: "object", additionalProperties: true },
+    },
+    handler: async (request, reply) => proxyPostgrest(request, reply, request.params.table, false),
+  });
+
+  app.route<{ Params: { function: string } }>({
+    method: ["POST"],
+    url: "/api/v1/rpc/:function",
+    schema: {
+      tags: ["Data"],
+      summary: "Run an allowlisted database function",
+      description: "Executes an existing database function with the signed-in user's identity and permissions.",
+      security: [{ supabaseBearer: [] }],
+      params: { type: "object", properties: { function: { type: "string", enum: [...allowedFunctions] } }, required: ["function"] },
+      querystring: { type: "object", additionalProperties: true },
+      body: { type: "object", additionalProperties: true },
+    },
+    handler: async (request, reply) => proxyPostgrest(request, reply, request.params.function, true),
+  });
+
 
   app.get<{ Querystring: { curriculum?: string; grade?: string; subject?: string; limit?: number; offset?: number } }>("/api/v1/courses", {
     schema: {
