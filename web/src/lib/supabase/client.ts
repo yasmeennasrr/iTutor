@@ -9,12 +9,13 @@ function createDataApiFetch(supabaseUrl: string): typeof fetch {
   const browserFetch = globalThis.fetch.bind(globalThis);
 
   return async (input, init) => {
-    const request = new Request(input, init);
-    const source = new URL(request.url);
+    const inputUrl = input instanceof Request ? input.url : input instanceof URL ? input.toString() : input;
+    const source = new URL(inputUrl);
     if (source.origin !== supabaseOrigin || !source.pathname.startsWith("/rest/v1/")) {
       return browserFetch(input, init);
     }
 
+    const request = new Request(input, init);
     const postgrestPath = source.pathname.slice("/rest/v1/".length);
     const [resource, resourceName] = postgrestPath.split("/");
     const endpoint = resource === "rpc" && resourceName
