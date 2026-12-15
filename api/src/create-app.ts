@@ -79,7 +79,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     if (!permitted) throw new ApiError(404, "This data resource is not available through the API.");
 
     const authorization = request.headers.authorization;
-    const token = authorization?.match(/^Bearer\\s+(.+)$/i)?.[1];
+    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) throw new ApiError(401, "Sign in to access this data.");
     await authenticatedDatabase(request);
 
@@ -89,7 +89,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
 
     const upstreamPath = isRpc ? `rest/v1/rpc/${resource}` : `rest/v1/${resource}`;
     const incomingUrl = new URL(request.raw.url ?? request.url, "http://localhost");
-    const upstreamUrl = `${databaseUrl.replace(/\\/$/, "")}/${upstreamPath}${incomingUrl.search}`;
+    const upstreamUrl = `${databaseUrl.replace(/\/$/, "")}/${upstreamPath}${incomingUrl.search}`;
     const headers = new Headers();
     for (const name of ["accept", "accept-profile", "content-profile", "content-type", "if-match", "if-none-match", "prefer", "range", "x-client-info", "x-supabase-api-version"]) {
       const value = request.headers[name];
