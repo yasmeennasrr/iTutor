@@ -74,8 +74,21 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
       },
       tags: [
         { name: "System", description: "Service health" },
-        { name: "Courses", description: "Published course discovery" },
-        { name: "Account", description: "Current signed-in account" },
+        { name: "Courses", description: "Published course discovery and course records" },
+        { name: "Accounts", description: "Current signed-in account profiles" },
+        { name: "Enrollments", description: "Course and live-session access" },
+        { name: "Learning", description: "Lectures, resources, and student progress" },
+        { name: "Live sessions", description: "Scheduled sessions and meeting links" },
+        { name: "Notifications", description: "Account notifications" },
+        { name: "Payments", description: "Purchases, payments, refunds, and teacher payouts" },
+        { name: "Quizzes", description: "Quizzes, questions, and attempts" },
+        { name: "Reviews", description: "Course reviews and reports" },
+        { name: "Students", description: "Student curriculum, grade, and subject preferences" },
+        { name: "Support", description: "Course-specific student support requests" },
+        { name: "Teachers", description: "Teacher profiles, applications, and course management" },
+        { name: "Administration", description: "Administrator account, course, and teacher application actions" },
+        { name: "Teacher verification", description: "Teacher application checks and reviews" },
+        { name: "Teacher profile", description: "Teacher profile updates" },
       ],
       components: {
         securitySchemes: {
