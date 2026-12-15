@@ -24,9 +24,18 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
   await app.register(cors, {
     origin(origin, callback) {
       if (!origin || allowedOrigins().includes(origin)) return callback(null, true);
+      try {
+        const parsed = new URL(origin);
+        const isProjectPreview = parsed.protocol === "https:"
+          && parsed.hostname.startsWith("ilearn-")
+          && parsed.hostname.endsWith("-yasmeennasr-5163s-projects.vercel.app");
+        if (isProjectPreview) return callback(null, true);
+      } catch {
+        // Reject invalid origins below.
+      }
       return callback(new Error("Origin is not allowed."), false);
     },
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD", "OPTIONS"],
     allowedHeaders: ["Accept", "Accept-Profile", "Authorization", "Content-Profile", "Content-Type", "If-Match", "If-None-Match", "Prefer", "Range", "X-Client-Info", "X-Supabase-Api-Version", "apikey"],
     exposedHeaders: ["Content-Range", "ETag", "Location", "Preference-Applied"],
   });
