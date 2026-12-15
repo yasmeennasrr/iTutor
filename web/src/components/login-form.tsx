@@ -7,6 +7,7 @@ import { GraduationCap, LockKeyhole, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { safeInternalRedirect } from "@/lib/safe-redirect";
+import { apiRequest } from "@/lib/api";
 
 export default function LoginForm({ persona }: { persona: "student" | "teacher" }) {
   const router = useRouter();
@@ -25,27 +26,35 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     setBusy(true);
     const supabase = createClient();
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       setErrorMessage(error.message);
       return;
     }
+
+    let profile: { role: "student" | "teacher" | "admin"; teacher_verification_status: string | null } | null = null;
+    if (data.session?.access_token) {
+      try {
+        profile = await apiRequest<{ role: "student" | "teacher" | "admin"; teacher_verification_status: string | null }>("/api/v1/me", { accessToken: data.session.access_token });
+      } catch {
+        await supabase.auth.signOut();
+        setBusy(false);
+        setErrorMessage("We couldn’t load your account from the backend. Please try again.");
+        return;
+      }
+    }
+    setBusy(false);
+
     const requestedNext = new URL(window.location.href).searchParams.get("next");
-    const { data: profile } = data.user
-      ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
-      : { data: null };
     if (profile?.role === "admin") {
       router.replace("/admin/teachers");
       router.refresh();
       return;
     }
-    const { data: teacherProfile } = data.user && profile?.role === "teacher"
-      ? await supabase.from("teacher_profiles").select("verification_status").eq("user_id", data.user.id).maybeSingle()
-      : { data: null };
     const isTeacherPersona = persona === "teacher"
       || profile?.role === "teacher"
       || data.user?.user_metadata?.signup_persona === "teacher";
-    const isVerifiedTeacher = profile?.role === "teacher" && teacherProfile?.verification_status === "verified";
+    const isVerifiedTeacher = profile?.role === "teacher" && profile.teacher_verification_status === "verified";
     const defaultDestination = isVerifiedTeacher
       ? "/teacher/dashboard"
       : isTeacherPersona ? "/teacher/apply" : "/";
