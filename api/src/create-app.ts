@@ -12,13 +12,17 @@ function allowedOrigins(): string[] {
     .filter(Boolean);
 }
 
-export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576 })) {
+export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576, exposeHeadRoutes: false })) {
 
   app.setErrorHandler((error, _request, reply) => {
     const apiError = error instanceof ApiError ? error : null;
-    const statusCode = apiError?.statusCode ?? 500;
+    const frameworkStatus = error instanceof Error && "statusCode" in error ? error.statusCode : undefined;
+    const isClientError = typeof frameworkStatus === "number" && frameworkStatus >= 400 && frameworkStatus < 500;
+    const statusCode = apiError?.statusCode ?? (isClientError ? frameworkStatus : 500);
     if (statusCode >= 500) app.log.error(error);
-    return reply.code(statusCode).send({ error: apiError?.message ?? "The request could not be completed." });
+    return reply.code(statusCode).send({
+      error: apiError?.message ?? (statusCode < 500 && error instanceof Error ? error.message : "The request could not be completed."),
+    });
   });
 
   await app.register(cors, {
@@ -130,32 +134,85 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     return reply.code(upstream.status).send(responseBody);
   }
 
+  const tableOperations = [
+    { method: "GET", operation: "list", verb: "List" },
+    { method: "HEAD", operation: "check", verb: "Check" },
+    { method: "POST", operation: "create", verb: "Create" },
+    { method: "PATCH", operation: "update", verb: "Update" },
+    { method: "PUT", operation: "replace", verb: "Replace" },
+    { method: "DELETE", operation: "delete", verb: "Delete" },
+  ] as const;
+
+  // Publish a concrete, discoverable path for every permitted table operation.
+  for (const table of allowedTables) {
+    const displayName = table.replaceAll("_", " ");
+    const path = `/api/v1/data/${table}`;
+    for (const operation of tableOperations) {
+      app.route({
+        method: operation.method,
+        url: path,
+        schema: {
+          tags: ["Data"],
+          operationId: `${operation.operation}${table.split("_").map((part) => part[0].toUpperCase() + part.slice(1)).join("")}`,
+          summary: `${operation.verb} ${displayName} records`,
+          description: `Access the ${displayName} table as the signed-in user. PostgreSQL row-level security and database constraints are enforced.`,
+          security: [{ supabaseBearer: [] }],
+          querystring: { type: "object", additionalProperties: true },
+          ...(operation.method === "POST" || operation.method === "PATCH" || operation.method === "PUT"
+            ? { body: { type: "object", additionalProperties: true } }
+            : {}),
+        },
+        handler: async (request, reply) => proxyPostgrest(request, reply, table, false),
+      });
+    }
+  }
+
+  // Keep the generic endpoints available for older app builds, but use the named paths above in Swagger.
   app.route<{ Params: { table: string } }>({
     method: ["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD"],
     url: "/api/v1/data/:table",
-    schema: {
-      tags: ["Data"],
-      summary: "Read or change an allowlisted data table",
-      description: "Passes the request to PostgreSQL using the signed-in user's identity. Existing row-level security and database constraints apply. The table name is restricted to the published allowlist.",
-      security: [{ supabaseBearer: [] }],
-      params: { type: "object", properties: { table: { type: "string", enum: [...allowedTables] } }, required: ["table"] },
-      querystring: { type: "object", additionalProperties: true },
-    },
+    schema: { hide: true },
     handler: async (request, reply) => proxyPostgrest(request, reply, request.params.table, false),
   });
 
+  const namedFunctions = [
+    { name: "admin_list_accounts", path: "/api/v1/admin/accounts/search", tag: "Administration", summary: "Search student and teacher accounts" },
+    { name: "admin_moderate_course", path: "/api/v1/admin/courses/moderate", tag: "Administration", summary: "Flag or remove a course" },
+    { name: "admin_set_account_status", path: "/api/v1/admin/accounts/status", tag: "Administration", summary: "Ban or reactivate an account" },
+    { name: "auto_verify_teacher_application", path: "/api/v1/teachers/applications/auto-verify", tag: "Teacher verification", summary: "Check a teacher application automatically" },
+    { name: "create_simulated_purchase", path: "/api/v1/payments/purchases", tag: "Payments", summary: "Create a course or lecture purchase" },
+    { name: "lecture_deadline", path: "/api/v1/learning/lectures/deadline", tag: "Learning", summary: "Get a lecture completion deadline" },
+    { name: "mark_notification_read", path: "/api/v1/notifications/mark-read", tag: "Notifications", summary: "Mark a notification as read" },
+    { name: "record_lecture_progress", path: "/api/v1/learning/lectures/progress", tag: "Learning", summary: "Save lecture watching progress" },
+    { name: "request_teacher_payout", path: "/api/v1/teachers/payouts/request", tag: "Payments", summary: "Request an available teacher payout" },
+    { name: "review_teacher_application", path: "/api/v1/admin/teachers/applications/review", tag: "Administration", summary: "Record an administrator's teacher review" },
+    { name: "save_quiz_question", path: "/api/v1/teachers/quizzes/questions", tag: "Quizzes", summary: "Create or update a quiz question" },
+    { name: "report_course_review", path: "/api/v1/reviews/report", tag: "Reviews", summary: "Flag a course review for administrator attention" },
+    { name: "simulate_payment", path: "/api/v1/payments/complete", tag: "Payments", summary: "Complete a course or lecture payment" },
+    { name: "simulate_refund", path: "/api/v1/admin/payments/refund", tag: "Payments", summary: "Issue a refund for a purchase" },
+    { name: "submit_quiz_attempt", path: "/api/v1/quizzes/attempts", tag: "Quizzes", summary: "Submit answers for a quiz attempt" },
+    { name: "teacher_earnings_snapshot", path: "/api/v1/teachers/earnings/summary", tag: "Payments", summary: "View the teacher earnings summary" },
+    { name: "update_teacher_bio", path: "/api/v1/teachers/profile/about", tag: "Teacher profile", summary: "Update the teacher profile introduction" },
+  ] as const;
+
+  for (const fn of namedFunctions) {
+    app.post(fn.path, {
+      schema: {
+        tags: [fn.tag],
+        operationId: fn.name,
+        summary: fn.summary,
+        description: "Runs with the signed-in account's database permissions. Database rules and row-level security still apply.",
+        security: [{ supabaseBearer: [] }],
+        body: { type: "object", additionalProperties: true },
+      },
+    }, async (request, reply) => proxyPostgrest(request, reply, fn.name, true));
+  }
+
+  // Backward compatibility for previously deployed clients; omitted from professor-facing docs.
   app.route<{ Params: { function: string } }>({
     method: ["POST"],
     url: "/api/v1/rpc/:function",
-    schema: {
-      tags: ["Data"],
-      summary: "Run an allowlisted database function",
-      description: "Executes an existing database function with the signed-in user's identity and permissions.",
-      security: [{ supabaseBearer: [] }],
-      params: { type: "object", properties: { function: { type: "string", enum: [...allowedFunctions] } }, required: ["function"] },
-      querystring: { type: "object", additionalProperties: true },
-      body: { type: "object", additionalProperties: true },
-    },
+    schema: { hide: true },
     handler: async (request, reply) => proxyPostgrest(request, reply, request.params.function, true),
   });
 
@@ -167,9 +224,9 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
       querystring: {
         type: "object",
         properties: {
-          curriculum: { type: "string", maxLength: 80 },
-          grade: { type: "string", maxLength: 40 },
-          subject: { type: "string", maxLength: 80 },
+          curriculum: { type: "string", enum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur", "IELTS / TOEFL"] },
+          grade: { type: "string", enum: ["Grade 9", "Grade 10", "Grade 11", "Grade 12", "A-Level Year 1", "A-Level Year 2"] },
+          subject: { type: "string", enum: ["Mathematics", "Biology", "Physics", "Chemistry", "English"] },
           limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
           offset: { type: "integer", minimum: 0, default: 0 },
         },
