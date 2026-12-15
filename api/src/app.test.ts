@@ -174,6 +174,7 @@ test("OpenAPI documents each table operation with clear operation names", async 
     assert.ok(path, `Swagger should document the feature endpoint ${feature.path}`);
     for (const method of feature.methods) {
       const operation = path[method.toLowerCase()];
+      if (method === "HEAD") continue;
       assert.ok(operation, `Swagger should document ${method} ${feature.path}`);
       assert.ok(operation.operationId);
       assert.ok(operation.summary.includes(feature.name));

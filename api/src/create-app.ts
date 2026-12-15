@@ -33,7 +33,7 @@ export const featureApiRoutes = [
   { path: "/api/v1/teachers/profile", table: "teacher_profiles", methods: ["GET", "HEAD", "POST", "PATCH"] as const, name: "teacher profile and application", operation: "TeacherProfile", tag: "Teachers", description: "Read or manage teacher profile and application details permitted to the signed-in account." },
 ] as const;
 
-export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576, exposeHeadRoutes: false })) {
+export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576, exposeHeadRoutes: false, ajv: { customOptions: { removeAdditional: false } } })) {
 
   app.setErrorHandler((error, _request, reply) => {
     const apiError = error instanceof ApiError ? error : null;
