@@ -12,8 +12,7 @@ function allowedOrigins(): string[] {
     .filter(Boolean);
 }
 
-export async function buildApp() {
-  const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
+export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576 })) {
 
   app.setErrorHandler((error, _request, reply) => {
     const apiError = error instanceof ApiError ? error : null;
