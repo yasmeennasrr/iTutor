@@ -37,6 +37,7 @@ import LandingPage from "@/components/landing-page";
 import ResourcesView from "@/components/resources-view";
 import StudentInsightsView from "@/components/student-insights-view";
 import { studentSubjects } from "@/lib/student-options";
+import { getPublishedCourses } from "@/lib/api";
 
 type Course = {
   id: string;
@@ -200,17 +201,17 @@ export default function Home() {
         setCompletedLessons(0);
       }
 
-      const { data: catalog, error } = await supabase
-        .from("courses")
-        .select("id, teacher_id, title, subject, curriculum, grade, delivery_type, course_price")
-        .eq("status", "published")
-        .order("created_at", { ascending: false });
-      if (cancelled) return;
-      if (error) {
+      let catalog;
+      try {
+        const response = await getPublishedCourses();
+        catalog = response.data;
+      } catch {
+        if (cancelled) return;
         setCourseData([]);
-        setCatalogLoadError("We couldn’t load the course catalog from Supabase. Check the connection and try again.");
+        setCatalogLoadError("We couldn’t load the course catalog from the backend. Check the connection and try again.");
         return;
       }
+      if (cancelled) return;
       setCatalogLoadError("");
       const colorByIndex = ["violet", "mint", "peach"];
       setCourseData((catalog ?? []).map((row: { id: string; teacher_id: string; title: string; subject: string; curriculum: string; grade: string; delivery_type: "recorded" | "live_only" | "hybrid"; course_price: number }, index: number) => ({
