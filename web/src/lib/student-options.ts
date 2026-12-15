@@ -6,7 +6,6 @@ export const studentCurricula = [
   "Canadian curriculum",
   "French Baccalauréat",
   "German Abitur",
-  "IELTS / TOEFL",
 ] as const;
 
 export const studentGrades = [
