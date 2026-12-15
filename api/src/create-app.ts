@@ -283,7 +283,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
       querystring: {
         type: "object",
         properties: {
-          curriculum: { type: "string", enum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur", "IELTS / TOEFL"] },
+          curriculum: { type: "string", enum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur"] },
           grade: { type: "string", enum: ["Grade 9", "Grade 10", "Grade 11", "Grade 12", "A-Level Year 1", "A-Level Year 2"] },
           subject: { type: "string", enum: ["Mathematics", "Biology", "Physics", "Chemistry", "English"] },
           limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
