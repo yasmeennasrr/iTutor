@@ -1,4 +1,4 @@
-import { buildApp } from "./app.js";
+import { buildApp } from "./create-app.js";
 
 const app = await buildApp();
 const port = Number(process.env.PORT ?? 4000);
