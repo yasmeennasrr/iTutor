@@ -12,6 +12,26 @@ function allowedOrigins(): string[] {
     .filter(Boolean);
 }
 
+export const featureApiRoutes = [
+  { path: "/api/v1/account/profile", table: "profiles", methods: ["GET", "PATCH"] as const, name: "account profile", operation: "AccountProfile", tag: "Accounts", description: "Read or update the signed-in user's account profile." },
+  { path: "/api/v1/courses/records", table: "courses", methods: ["GET", "POST", "PATCH"] as const, name: "course records", operation: "CourseRecords", tag: "Courses", description: "Read, create, or update course details permitted to the signed-in account." },
+  { path: "/api/v1/enrollments", table: "entitlements", methods: ["GET"] as const, name: "course and session enrollments", operation: "Enrollments", tag: "Enrollments", description: "List course and live-session access permitted to the signed-in account." },
+  { path: "/api/v1/course-resources", table: "lecture_assets", methods: ["GET", "POST"] as const, name: "lecture resources", operation: "CourseResources", tag: "Learning", description: "Read or attach video and resource metadata for lectures permitted to the signed-in account." },
+  { path: "/api/v1/learning/lectures", table: "lectures", methods: ["GET", "POST", "PATCH", "DELETE"] as const, name: "course lectures", operation: "LearningLectures", tag: "Learning", description: "Read or manage lectures where the signed-in account has permission." },
+  { path: "/api/v1/learning/progress", table: "learning_progress", methods: ["GET"] as const, name: "lecture progress", operation: "LearningProgress", tag: "Learning", description: "Read lecture progress. Use the save-lecture-progress action to record changes." },
+  { path: "/api/v1/live-sessions/links", table: "live_session_links", methods: ["GET", "POST", "DELETE"] as const, name: "live-session meeting links", operation: "LiveSessionLinks", tag: "Live sessions", description: "Read or manage live-session meeting links permitted to the signed-in account." },
+  { path: "/api/v1/live-sessions", table: "live_sessions", methods: ["GET", "POST", "PATCH", "DELETE"] as const, name: "live sessions", operation: "LiveSessions", tag: "Live sessions", description: "Read or manage scheduled sessions permitted to the signed-in account." },
+  { path: "/api/v1/notifications", table: "notifications", methods: ["GET"] as const, name: "notifications", operation: "Notifications", tag: "Notifications", description: "List notifications for the signed-in account. Use mark-notification-read to mark one as read." },
+  { path: "/api/v1/payments/records", table: "purchases", methods: ["GET"] as const, name: "payment records", operation: "PaymentRecords", tag: "Payments", description: "Read purchase, payment, and refund records permitted to the signed-in account." },
+  { path: "/api/v1/quizzes/attempt-history", table: "quiz_attempts", methods: ["GET"] as const, name: "quiz attempt history", operation: "QuizAttemptHistory", tag: "Quizzes", description: "Read submitted quiz attempts permitted to the signed-in account." },
+  { path: "/api/v1/quizzes/questions", table: "quiz_questions", methods: ["GET"] as const, name: "quiz questions", operation: "QuizQuestions", tag: "Quizzes", description: "Read quiz questions permitted to the signed-in account. Use save-quiz-question to create or update questions." },
+  { path: "/api/v1/quizzes", table: "quizzes", methods: ["GET", "POST", "PATCH", "DELETE"] as const, name: "course quizzes", operation: "Quizzes", tag: "Quizzes", description: "Read or manage quizzes permitted to the signed-in account." },
+  { path: "/api/v1/courses/reviews", table: "reviews", methods: ["GET", "POST", "PATCH"] as const, name: "course reviews", operation: "CourseReviews", tag: "Reviews", description: "Read or manage course reviews permitted to the signed-in account." },
+  { path: "/api/v1/student/study-preferences", table: "student_profiles", methods: ["GET", "POST", "PATCH"] as const, name: "student study preferences", operation: "StudentStudyPreferences", tag: "Students", description: "Read or save curriculum, grade, and subject preferences for the signed-in student." },
+  { path: "/api/v1/course-support/requests", table: "support_requests", methods: ["GET", "POST", "PATCH"] as const, name: "course support requests", operation: "CourseSupportRequests", tag: "Support", description: "Read or manage course-specific support requests permitted to the signed-in account." },
+  { path: "/api/v1/teachers/profile", table: "teacher_profiles", methods: ["GET", "POST", "PATCH"] as const, name: "teacher profile and application", operation: "TeacherProfile", tag: "Teachers", description: "Read or manage teacher profile and application details permitted to the signed-in account." },
+] as const;
+
 export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576, exposeHeadRoutes: false })) {
 
   app.setErrorHandler((error, _request, reply) => {
@@ -54,8 +74,21 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
       },
       tags: [
         { name: "System", description: "Service health" },
-        { name: "Courses", description: "Published course discovery" },
-        { name: "Account", description: "Current signed-in account" },
+        { name: "Courses", description: "Published course discovery and course records" },
+        { name: "Accounts", description: "Current signed-in account profiles" },
+        { name: "Enrollments", description: "Course and live-session access" },
+        { name: "Learning", description: "Lectures, resources, and student progress" },
+        { name: "Live sessions", description: "Scheduled sessions and meeting links" },
+        { name: "Notifications", description: "Account notifications" },
+        { name: "Payments", description: "Purchases, payments, refunds, and teacher payouts" },
+        { name: "Quizzes", description: "Quizzes, questions, and attempts" },
+        { name: "Reviews", description: "Course reviews and reports" },
+        { name: "Students", description: "Student curriculum, grade, and subject preferences" },
+        { name: "Support", description: "Course-specific student support requests" },
+        { name: "Teachers", description: "Teacher profiles, applications, and course management" },
+        { name: "Administration", description: "Administrator account, course, and teacher application actions" },
+        { name: "Teacher verification", description: "Teacher application checks and reviews" },
+        { name: "Teacher profile", description: "Teacher profile updates" },
       ],
       components: {
         securitySchemes: {
@@ -174,6 +207,35 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     schema: { hide: true },
     handler: async (request, reply) => proxyPostgrest(request, reply, request.params.table, false),
   });
+
+  const operationNames = {
+    GET: "list",
+    HEAD: "check",
+    POST: "create",
+    PATCH: "update",
+    PUT: "replace",
+    DELETE: "delete",
+  } as const;
+  for (const feature of featureApiRoutes) {
+    for (const method of feature.methods) {
+      app.route({
+        method,
+        url: feature.path,
+        schema: {
+          tags: [feature.tag],
+          operationId: `${operationNames[method]}${feature.operation}`,
+          summary: `${operationNames[method][0].toUpperCase()}${operationNames[method].slice(1)} ${feature.name}`,
+          description: `${feature.description} Database row-level security and constraints apply.`,
+          security: [{ supabaseBearer: [] }],
+          querystring: { type: "object", additionalProperties: true },
+          ...(method === "POST" || method === "PATCH"
+            ? { body: { type: "object", additionalProperties: true } }
+            : {}),
+        },
+        handler: async (request, reply) => proxyPostgrest(request, reply, feature.table, false),
+      });
+    }
+  }
 
   const namedFunctions = [
     { name: "admin_list_accounts", path: "/api/v1/admin/accounts/search", tag: "Administration", summary: "Search student and teacher accounts" },
