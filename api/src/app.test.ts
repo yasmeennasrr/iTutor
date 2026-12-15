@@ -65,7 +65,7 @@ before(async () => {
     }
     if (requestUrl.pathname === "/rest/v1/profiles") {
       return missingProfile
-        ? jsonResponse({ code: "PGRST116", message: "No rows found" }, 406)
+        ? jsonResponse({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: "The result contains 0 rows" }, 406)
         : jsonResponse({ id: userId, full_name: "Test Student", role: "student", account_status: "active" });
     }
     if (requestUrl.pathname === "/rest/v1/teacher_profiles") return jsonResponse(null);
