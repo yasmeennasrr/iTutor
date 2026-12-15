@@ -95,7 +95,7 @@ test("OpenAPI documents each table operation with clear operation names", async 
   for (const table of tables) {
     const path = spec.paths[`/api/v1/data/${table}`];
     assert.ok(path, `Swagger should document ${table}`);
-    for (const [method, operation] of Object.entries(path)) {
+    for (const [method, operation] of Object.entries(path as Record<string, { operationId?: string; summary?: string; security?: unknown }>)) {
       assert.ok(operation.operationId, `${method.toUpperCase()} ${table} needs a readable operation name`);
       assert.ok(operation.summary.includes(table.replaceAll("_", " ")));
       assert.ok(operation.security);
