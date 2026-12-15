@@ -10,12 +10,14 @@ This service provides the HTTP API used by the iLearn frontend and the Swagger i
 
 The API listens at `http://localhost:4000`. Swagger UI is at `/docs`; the OpenAPI JSON is at `/openapi.json`.
 
-## Initial endpoints
+## Endpoints
 
 - `GET /health`: service health.
-- `GET /api/v1/courses`: published course catalog with optional curriculum, grade, and subject filters.
-- `GET /api/v1/me`: the signed-in user's profile. Swagger's Authorize control accepts a Supabase Auth access token.
+- `GET /api/v1/courses`: public published-course catalog with curriculum, grade, and subject filters.
+- `GET /api/v1/me`: current profile and teacher verification status (requires sign-in).
+- `/api/v1/data/{table}`: authenticated reads and writes for the allowlisted application tables.
+- `POST /api/v1/rpc/{function}`: authenticated calls to allowlisted application database functions.
 
-Authenticated requests are verified with Supabase Auth. Database queries use the caller's access token, so the existing PostgreSQL row-level security policies continue to apply. The API never uses the Supabase service-role key.
+Swagger UI is at `/docs`. It can be opened without an account; health and published-course routes are public. Protected routes require a Supabase Auth bearer token when called from Swagger. The web app attaches its current user's token automatically.
 
-The existing frontend has not yet been migrated to these endpoints. Features will move from direct Supabase access in small, reviewable steps while preserving the current app behavior.
+All database gateway requests are verified with Supabase Auth and forwarded with the caller's identity, so PostgreSQL row-level security and database constraints remain in effect. The API does not use a service-role key. Course file uploads and downloads use Supabase Storage's own authenticated policies.
