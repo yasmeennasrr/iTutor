@@ -65,7 +65,7 @@ before(async () => {
     }
     if (requestUrl.pathname === "/rest/v1/profiles") {
       return missingProfile
-        ? jsonResponse({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: "The result contains 0 rows" }, 406)
+        ? jsonResponse([])
         : jsonResponse({ id: userId, full_name: "Test Student", role: "student", account_status: "active" });
     }
     if (requestUrl.pathname === "/rest/v1/teacher_profiles") return jsonResponse(null);
@@ -191,7 +191,7 @@ test("course search supports each dropdown filter and pagination", async () => {
     const response = await app.inject({ method: "GET", url: `/api/v1/courses${invalidFilter}` });
     assert.equal(response.statusCode, 400, `Expected invalid filter to be rejected: ${invalidFilter}`);
   }
-  assert.ok(upstreamCalls.some(({ url }) => url.includes("curriculum=eq.Egyptian%20Thanaweya%20Amma")));
+  assert.ok(upstreamCalls.some(({ url }) => new URL(url).searchParams.get("curriculum") === "eq.Egyptian Thanaweya Amma"));
 });
 
 test("current account API returns the signed-in profile and reports missing, absent, or invalid credentials", async () => {
