@@ -1,6 +1,5 @@
 import cors from "@fastify/cors";
 import swagger from "@fastify/swagger";
-import swaggerUi from "@fastify/swagger-ui";
 import Fastify from "fastify";
 import { ApiError, authenticatedDatabase, publicDatabase } from "./supabase.js";
 
@@ -13,8 +12,7 @@ function allowedOrigins(): string[] {
     .filter(Boolean);
 }
 
-export async function buildApp() {
-  const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
+export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_576 })) {
 
   app.setErrorHandler((error, _request, reply) => {
     const apiError = error instanceof ApiError ? error : null;
@@ -128,14 +126,22 @@ export async function buildApp() {
     return data;
   });
 
-  await app.register(swaggerUi, {
-    routePrefix: "/docs",
-    uiConfig: { docExpansion: "list", deepLinking: true },
-    staticCSP: true,
-  });
+  app.get("/docs", { schema: { hide: true } }, async (_request, reply) => reply.type("text/html; charset=utf-8").send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>iLearn API Documentation</title>
+    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.32.6/swagger-ui.css" />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5.32.6/swagger-ui-bundle.js"></script>
+    <script>
+      window.onload = () => window.ui = SwaggerUIBundle({ url: "/openapi.json", dom_id: "#swagger-ui", deepLinking: true });
+    </script>
+  </body>
+</html>`));
 
   return app;
 }
-
-const vercelApp = await buildApp();
-export default vercelApp;

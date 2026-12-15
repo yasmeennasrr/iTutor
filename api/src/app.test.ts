@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { buildApp } from "./app.js";
+import { buildApp } from "./create-app.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
