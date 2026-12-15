@@ -113,8 +113,9 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
             full_name: { type: "string" },
             role: { type: "string", enum: ["student", "teacher", "admin"] },
             account_status: { type: "string", enum: ["active", "suspended"] },
+            teacher_verification_status: { type: ["string", "null"], enum: ["pending", "under_review", "verified", "rejected", "suspended", null] },
           },
-          required: ["id", "full_name", "role", "account_status"],
+          required: ["id", "full_name", "role", "account_status", "teacher_verification_status"],
         },
       },
     },
@@ -123,7 +124,13 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     const { data, error } = await db.from("profiles").select("id,full_name,role,account_status").eq("id", user.id).maybeSingle();
     if (error) throw new ApiError(500, "The account profile could not be loaded.");
     if (!data) throw new ApiError(404, "The account profile was not found.");
-    return data;
+    const { data: teacherProfile, error: teacherError } = await db
+      .from("teacher_profiles")
+      .select("verification_status")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (teacherError) throw new ApiError(500, "The teacher verification status could not be loaded.");
+    return { ...data, teacher_verification_status: teacherProfile?.verification_status ?? null };
   });
 
   app.get("/docs", { schema: { hide: true } }, async (_request, reply) => reply.type("text/html; charset=utf-8").send(`<!doctype html>
