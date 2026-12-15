@@ -3,8 +3,8 @@ import { after, before, test } from "node:test";
 import Fastify from "fastify";
 import { buildApp, featureApiRoutes } from "./create-app.js";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { createDataApiFetch } from "../../web/src/lib/supabase/data-api-fetch.js";
-import { functionFeaturePaths, tableFeaturePaths } from "../../web/src/lib/supabase/feature-routes.js";
+import { createDataApiFetch } from "../../web/src/lib/supabase/data-api-fetch.ts";
+import { functionFeaturePaths, tableFeaturePaths } from "../../web/src/lib/supabase/feature-routes.ts";
 
 const validToken = "valid-test-token";
 const userId = "11111111-1111-4111-8111-111111111111";

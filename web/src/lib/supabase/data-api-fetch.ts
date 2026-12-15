@@ -1,5 +1,5 @@
-import { API_BASE_URL } from "../api.js";
-import { getFeatureApiPath } from "./feature-routes.js";
+import { API_BASE_URL } from "../api.ts";
+import { getFeatureApiPath } from "./feature-routes.ts";
 
 export function createDataApiFetch(
   supabaseUrl: string,
