@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import Fastify from "fastify";
-import { buildApp } from "./create-app.js";
+import { buildApp, featureApiRoutes } from "./create-app.js";
 
 const validToken = "valid-test-token";
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -121,6 +121,17 @@ test("OpenAPI documents each table operation with clear operation names", async 
   }
   assert.equal(spec.paths["/api/v1/data/{table}"], undefined, "The legacy generic endpoint should not clutter Swagger");
   assert.equal(spec.paths["/api/v1/rpc/{function}"], undefined, "The legacy generic RPC endpoint should not clutter Swagger");
+  for (const feature of featureApiRoutes) {
+    const path = spec.paths[feature.path];
+    assert.ok(path, `Swagger should document the feature endpoint ${feature.path}`);
+    for (const method of feature.methods) {
+      const operation = path[method.toLowerCase()];
+      assert.ok(operation, `Swagger should document ${method} ${feature.path}`);
+      assert.ok(operation.operationId);
+      assert.ok(operation.summary.includes(feature.name));
+      assert.ok(operation.security);
+    }
+  }
   const courseParameters = spec.paths["/api/v1/courses"].get.parameters;
   for (const [name, expected] of Object.entries({
     curriculum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur", "IELTS / TOEFL"],
@@ -154,6 +165,30 @@ test("every table API accepts an authenticated request, rejects missing and inva
       upstreamFailure = true;
       const deniedByDatabase = await request(validToken);
       assert.equal(deniedByDatabase.statusCode, 403, `${method} ${table} must preserve database permission errors`);
+      upstreamFailure = false;
+    }
+  }
+});
+
+test("every feature-specific API accepts authenticated requests and rejects missing, invalid, and database-denied requests", async () => {
+  for (const feature of featureApiRoutes) {
+    for (const method of feature.methods) {
+      const url = `${feature.path}?select=id`;
+      const payload = ["POST", "PATCH", "PUT"].includes(method) ? { test: true } : undefined;
+      const request = (token?: string) => app.inject({
+        method,
+        url,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        ...(payload ? { payload } : {}),
+      });
+
+      upstreamFailure = false;
+      assert.equal((await request(validToken)).statusCode, 200, `${method} ${feature.path} should accept a valid request`);
+      assert.equal((await request()).statusCode, 401, `${method} ${feature.path} must reject a missing token`);
+      assert.equal((await request("expired-test-token")).statusCode, 401, `${method} ${feature.path} must reject an invalid token`);
+
+      upstreamFailure = true;
+      assert.equal((await request(validToken)).statusCode, 403, `${method} ${feature.path} must preserve database permission errors`);
       upstreamFailure = false;
     }
   }
