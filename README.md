@@ -6,7 +6,9 @@ iLearn is a browser-based tutoring and revision platform. The MVP is being built
 
 The project is being split into independently deployed services in this repository: `web/` is the Next.js frontend, `api/` is the TypeScript Fastify backend with Swagger documentation, and `supabase/` contains the PostgreSQL schema and migrations.
 
-The API is being introduced in stages. Its first endpoints are `GET /health`, `GET /api/v1/courses`, and authenticated `GET /api/v1/me`. Swagger UI is served at `/docs` and the OpenAPI document at `/openapi.json`. Existing frontend features will move onto the API incrementally; until a flow is migrated, its current Supabase client access remains in place.
+The Next.js app uses Supabase Auth for sign-in and session management. Browser database reads, writes, and RPC calls are routed through the Fastify API; the API verifies the user's session and forwards the request with that identity so PostgreSQL row-level security and constraints continue to apply. Course discovery and account profile also have documented domain endpoints. Course files use Supabase Storage with its existing authenticated storage policies.
+
+The API is deployed separately and Swagger UI is served at `/docs`; OpenAPI JSON is at `/openapi.json`. Protected operations receive the signed-in user's token automatically from the app. Anyone can open the docs and try the public health and course endpoints without a token.
 
 For local API development, copy `api/.env.example` to `api/.env`, set the Supabase URL and publishable key, then run `npm ci` and `npm run dev` from `api/`. The API uses the caller's Supabase access token and relies on database row-level security. It does not use a service-role key.
 
