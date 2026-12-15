@@ -40,6 +40,18 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Install locked API dependencies
+        run: npm ci
+        working-directory: api
+      - name: API type check
+        run: npm run typecheck
+        working-directory: api
+      - name: API tests
+        run: npm test
+        working-directory: api
+      - name: API production build
+        run: npm run build
+        working-directory: api
   deploy_preview:
     name: Deploy Vercel preview
     needs: verify

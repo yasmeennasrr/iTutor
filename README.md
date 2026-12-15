@@ -2,6 +2,14 @@
 
 iLearn is a browser-based tutoring and revision platform. The MVP is being built as a Next.js web app with Supabase PostgreSQL and Vercel hosting. Teaching Assistants are deferred beyond the MVP.
 
+## Frontend, API, and database
+
+The project is being split into independently deployed services in this repository: `web/` is the Next.js frontend, `api/` is the TypeScript Fastify backend with Swagger documentation, and `supabase/` contains the PostgreSQL schema and migrations.
+
+The API is being introduced in stages. Its first endpoints are `GET /health`, `GET /api/v1/courses`, and authenticated `GET /api/v1/me`. Swagger UI is served at `/docs` and the OpenAPI document at `/openapi.json`. Existing frontend features will move onto the API incrementally; until a flow is migrated, its current Supabase client access remains in place.
+
+For local API development, copy `api/.env.example` to `api/.env`, set the Supabase URL and publishable key, then run `npm ci` and `npm run dev` from `api/`. The API uses the caller's Supabase access token and relies on database row-level security. It does not use a service-role key.
+
 ## Local setup
 
 1. Install Node.js 24.
