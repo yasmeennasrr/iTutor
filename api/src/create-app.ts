@@ -16,14 +16,12 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
 
   app.setErrorHandler((error, _request, reply) => {
     const apiError = error instanceof ApiError ? error : null;
-    const isClientError = "statusCode" in error
-      && typeof error.statusCode === "number"
-      && error.statusCode >= 400
-      && error.statusCode < 500;
-    const statusCode = apiError?.statusCode ?? (isClientError ? error.statusCode as number : 500);
+    const frameworkStatus = error instanceof Error && "statusCode" in error ? error.statusCode : undefined;
+    const isClientError = typeof frameworkStatus === "number" && frameworkStatus >= 400 && frameworkStatus < 500;
+    const statusCode = apiError?.statusCode ?? (isClientError ? frameworkStatus : 500);
     if (statusCode >= 500) app.log.error(error);
     return reply.code(statusCode).send({
-      error: apiError?.message ?? (isClientError ? error.message : "The request could not be completed."),
+      error: apiError?.message ?? (statusCode < 500 && error instanceof Error ? error.message : "The request could not be completed."),
     });
   });
 
