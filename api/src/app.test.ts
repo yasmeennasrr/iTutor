@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import Fastify from "fastify";
 import { buildApp } from "./create-app.js";
 
 const validToken = "valid-test-token";
@@ -79,6 +80,18 @@ after(async () => {
   globalThis.fetch = originalFetch;
   delete process.env.SUPABASE_URL;
   delete process.env.SUPABASE_PUBLISHABLE_KEY;
+});
+
+test("builds into an externally configured Fastify server like the production entry point", async () => {
+  const externalServer = Fastify({ logger: false, exposeHeadRoutes: false });
+  const externalApp = await buildApp(externalServer);
+  try {
+    const response = await externalApp.inject({ method: "GET", url: "/health" });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), { status: "ok" });
+  } finally {
+    await externalApp.close();
+  }
 });
 
 test("health reports service availability", async () => {
