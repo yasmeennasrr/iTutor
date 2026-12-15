@@ -136,3 +136,6 @@ export async function buildApp() {
 
   return app;
 }
+
+const vercelApp = await buildApp();
+export default vercelApp;
