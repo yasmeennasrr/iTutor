@@ -17,9 +17,10 @@ export async function buildApp() {
   const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
 
   app.setErrorHandler((error, _request, reply) => {
-    const statusCode = error instanceof ApiError ? error.statusCode : 500;
+    const apiError = error instanceof ApiError ? error : null;
+    const statusCode = apiError?.statusCode ?? 500;
     if (statusCode >= 500) app.log.error(error);
-    return reply.code(statusCode).send({ error: statusCode >= 500 ? "The request could not be completed." : error.message });
+    return reply.code(statusCode).send({ error: apiError?.message ?? "The request could not be completed." });
   });
 
   await app.register(cors, {
