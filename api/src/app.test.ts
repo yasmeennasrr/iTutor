@@ -101,6 +101,11 @@ test("health reports service availability", async () => {
 });
 
 test("OpenAPI documents each table operation with clear operation names", async () => {
+  assert.deepEqual(
+    [...new Set(featureApiRoutes.map((route) => route.table))].sort(),
+    [...tables].sort(),
+    "Each exposed database table should have one feature-specific endpoint",
+  );
   const response = await app.inject({ method: "GET", url: "/openapi.json" });
   assert.equal(response.statusCode, 200);
   const spec = response.json();
