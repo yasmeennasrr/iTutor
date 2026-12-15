@@ -77,10 +77,12 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     "support_requests", "teacher_profiles",
   ]);
   const allowedFunctions = new Set([
-    "admin_moderate_course", "auto_verify_teacher_application", "create_simulated_purchase",
+    "admin_list_accounts", "admin_moderate_course", "admin_set_account_status",
+    "auto_verify_teacher_application", "create_simulated_purchase",
     "lecture_deadline", "mark_notification_read", "record_lecture_progress",
     "request_teacher_payout", "review_teacher_application", "save_quiz_question",
-    "simulate_payment", "simulate_refund", "submit_quiz_attempt", "teacher_earnings_snapshot",
+    "report_course_review", "simulate_payment", "simulate_refund", "submit_quiz_attempt",
+    "teacher_earnings_snapshot", "update_teacher_bio",
   ]);
 
   async function proxyPostgrest(request: FastifyRequest, reply: FastifyReply, resource: string, isRpc: boolean) {
