@@ -228,7 +228,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
           description: `${feature.description} Database row-level security and constraints apply.`,
           security: [{ supabaseBearer: [] }],
           querystring: { type: "object", additionalProperties: true },
-          ...(method === "POST" || method === "PATCH" || method === "PUT"
+          ...(method === "POST" || method === "PATCH"
             ? { body: { type: "object", additionalProperties: true } }
             : {}),
         },
