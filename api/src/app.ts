@@ -1,0 +1,137 @@
+import cors from "@fastify/cors";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import Fastify from "fastify";
+import { ApiError, authenticatedDatabase, publicDatabase } from "./supabase.js";
+
+const courseFields = "id,title,description,subject,curriculum,grade,delivery_type,course_price,starts_at,ends_at,teacher_id,created_at";
+
+function allowedOrigins(): string[] {
+  return (process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,https://ilearn-phi.vercel.app")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export async function buildApp() {
+  const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
+
+  app.setErrorHandler((error, _request, reply) => {
+    const statusCode = error instanceof ApiError ? error.statusCode : 500;
+    if (statusCode >= 500) app.log.error(error);
+    return reply.code(statusCode).send({ error: statusCode >= 500 ? "The request could not be completed." : error.message });
+  });
+
+  await app.register(cors, {
+    origin(origin, callback) {
+      if (!origin || allowedOrigins().includes(origin)) return callback(null, true);
+      return callback(new Error("Origin is not allowed."), false);
+    },
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Authorization", "Content-Type", "apikey"],
+  });
+
+  await app.register(swagger, {
+    openapi: {
+      openapi: "3.0.3",
+      info: {
+        title: "iLearn API",
+        description: "The authenticated application API for iLearn. Data access is constrained by the signed-in user's Supabase permissions.",
+        version: "1.0.0",
+      },
+      tags: [
+        { name: "System", description: "Service health" },
+        { name: "Courses", description: "Published course discovery" },
+        { name: "Account", description: "Current signed-in account" },
+      ],
+      components: {
+        securitySchemes: {
+          supabaseBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Paste the access token returned by Supabase Auth." },
+        },
+      },
+    },
+  });
+
+  app.get("/health", {
+    schema: {
+      tags: ["System"],
+      summary: "Check API availability",
+      response: { 200: { type: "object", properties: { status: { type: "string", example: "ok" } }, required: ["status"] } },
+    },
+  }, async () => ({ status: "ok" }));
+
+  app.get("/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+
+  app.get<{ Querystring: { curriculum?: string; grade?: string; subject?: string; limit?: number; offset?: number } }>("/api/v1/courses", {
+    schema: {
+      tags: ["Courses"],
+      summary: "List published courses",
+      querystring: {
+        type: "object",
+        properties: {
+          curriculum: { type: "string", maxLength: 80 },
+          grade: { type: "string", maxLength: 40 },
+          subject: { type: "string", maxLength: 80 },
+          limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+          offset: { type: "integer", minimum: 0, default: 0 },
+        },
+      },
+      response: {
+        200: {
+          type: "object",
+          properties: {
+            data: { type: "array", items: { type: "object", additionalProperties: true } },
+            count: { type: "integer" },
+            limit: { type: "integer" },
+            offset: { type: "integer" },
+          },
+          required: ["data", "count", "limit", "offset"],
+        },
+      },
+    },
+  }, async (request) => {
+    const limit = Math.min(Math.max(Number(request.query.limit ?? 20), 1), 50);
+    const offset = Math.max(Number(request.query.offset ?? 0), 0);
+    let query = publicDatabase().from("courses").select(courseFields, { count: "exact" }).eq("status", "published");
+    if (request.query.curriculum) query = query.eq("curriculum", request.query.curriculum);
+    if (request.query.grade) query = query.eq("grade", request.query.grade);
+    if (request.query.subject) query = query.eq("subject", request.query.subject);
+    const { data, error, count } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+    if (error) throw new ApiError(500, "Published courses could not be loaded.");
+    return { data: data ?? [], count: count ?? 0, limit, offset };
+  });
+
+  app.get("/api/v1/me", {
+    schema: {
+      tags: ["Account"],
+      summary: "Get the current account profile",
+      security: [{ supabaseBearer: [] }],
+      response: {
+        200: {
+          type: "object",
+          properties: {
+            id: { type: "string", format: "uuid" },
+            full_name: { type: "string" },
+            role: { type: "string", enum: ["student", "teacher", "admin"] },
+            account_status: { type: "string", enum: ["active", "suspended"] },
+          },
+          required: ["id", "full_name", "role", "account_status"],
+        },
+      },
+    },
+  }, async (request) => {
+    const { db, user } = await authenticatedDatabase(request);
+    const { data, error } = await db.from("profiles").select("id,full_name,role,account_status").eq("id", user.id).maybeSingle();
+    if (error) throw new ApiError(500, "The account profile could not be loaded.");
+    if (!data) throw new ApiError(404, "The account profile was not found.");
+    return data;
+  });
+
+  await app.register(swaggerUi, {
+    routePrefix: "/docs",
+    uiConfig: { docExpansion: "list", deepLinking: true },
+    staticCSP: true,
+  });
+
+  return app;
+}
