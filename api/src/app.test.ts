@@ -183,7 +183,7 @@ test("OpenAPI documents each table operation with clear operation names", async 
   }
   const courseParameters = spec.paths["/api/v1/courses"].get.parameters;
   for (const [name, expected] of Object.entries({
-    curriculum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur", "IELTS / TOEFL"],
+    curriculum: ["Egyptian Thanaweya Amma", "Cambridge IGCSE / A-Level", "International Baccalaureate", "American Diploma / SAT", "Canadian curriculum", "French Baccalauréat", "German Abitur"],
     grade: ["Grade 9", "Grade 10", "Grade 11", "Grade 12", "A-Level Year 1", "A-Level Year 2"],
     subject: ["Mathematics", "Biology", "Physics", "Chemistry", "English"],
   })) {
@@ -271,6 +271,23 @@ test("feature API schemas validate enum filters, row shapes, and database functi
     headers: { authorization: "Bearer " + validToken },
   });
   assert.equal(invalidCurriculum.statusCode, 400, "Invalid course curriculum filters should be rejected before PostgREST");
+
+  for (const curriculum of ["IELTS / TOEFL", "IELTS", "TOEFL"]) {
+    const search = await app.inject({ method: "GET", url: "/api/v1/courses?curriculum=" + encodeURIComponent(curriculum) });
+    assert.equal(search.statusCode, 400, "Retired curriculum must not be searchable");
+    const course = await app.inject({
+      method: "POST", url: "/api/v1/courses/records",
+      headers: { authorization: "Bearer " + validToken },
+      payload: { ...validTablePayloads.courses, curriculum },
+    });
+    assert.equal(course.statusCode, 400, "Retired curriculum must not be accepted for courses");
+    const preference = await app.inject({
+      method: "PATCH", url: "/api/v1/student/study-preferences",
+      headers: { authorization: "Bearer " + validToken },
+      payload: { curriculum },
+    });
+    assert.equal(preference.statusCode, 400, "Retired curriculum must not be accepted for students");
+  }
 
   const invalidCourse = await app.inject({
     method: "POST",
