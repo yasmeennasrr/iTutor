@@ -917,3 +917,15 @@ a.meeting-link:hover { background: #ece0ff; }
 .support-card > p, .support-aside p, .support-card label, .support-card input, .support-card select, .support-card textarea { font-size: .9rem; }
 .support-card input, .support-card select, .support-card textarea { padding: 11px 12px; }
 .support-aside h3 { font-size: 1.1rem; }
+
+
+/* Consistent document widths in teacher reviews */
+.admin-teacher-record .admin-teacher-details { flex: 1 1 24rem; min-width: 0; }
+.admin-teacher-record .admin-credential-list { width: 100%; max-width: 42rem; }
+.admin-teacher-record .admin-credential-list > div { width: 100%; box-sizing: border-box; }
+.admin-teacher-record .admin-credential-list > div > span { flex: 1; overflow-wrap: anywhere; }
+.admin-teacher-record .admin-credential-list .text-link { padding: 7px 10px; border-radius: 8px; background: #f0e4fc; color: #65379a; }
+.admin-teacher-record .admin-credential-list .text-link:hover { background: #e5d3f8; }
+@media (max-width: 640px) {
+  .admin-teacher-record .admin-teacher-details { flex-basis: 100%; }
+}
