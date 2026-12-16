@@ -84,7 +84,7 @@ export default function TeacherCreateCoursePage() {
         <label>Course starts<input type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></label>
         <label>Course ends<input type="datetime-local" required value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
       </div>
-      <p className="simulation-note">Publishing requires a published lecture for recorded courses, a future session for live-only courses, and both for hybrid courses. Without that content, the course remains a draft.</p>
+      <p className="simulation-note">Recorded courses need a published lecture. Live-only courses need a future session. Hybrid courses can publish with either one.</p>
       <div className="teacher-course-submit-actions">
         <button className="secondary-button" type="submit" name="courseAction" value="draft" disabled={busy}>{busy ? "Saving…" : "Save as draft"}</button>
         <button className="primary-button" type="submit" name="courseAction" value="publish" disabled={busy}>{busy ? "Saving…" : "Publish now"} <ArrowRight size={15} /></button>

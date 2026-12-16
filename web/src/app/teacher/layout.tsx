@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { BookOpenCheck, ChartNoAxesCombined, CircleDollarSign, GraduationCap, LayoutDashboard, CalendarDays, UserRound, UsersRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import TeacherNotifications from "@/components/teacher-notifications";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 const sections = [
@@ -48,6 +49,6 @@ export default function TeacherLayout({ children }: Readonly<{ children: React.R
       </nav>
       <div className="teacher-sidebar-bottom"><div className="teacher-verified-note"><span>✓</span><div><strong>Teacher workspace</strong><small>Your account tools</small></div></div><Link className="teacher-profile-shortcut" href="/teacher/profile"><span className="teacher-avatar">T</span><span><strong>Teacher profile</strong><small>View accreditation</small></span></Link></div>
     </aside>
-    <div className="teacher-workspace-main"><header className="teacher-workspace-topbar"><nav aria-label="Site navigation"><Link href="/teacher/courses">Courses</Link><Link href="/teacher/profile">Teachers</Link><Link href="/teacher/courses">Curricula</Link></nav><span className="teacher-workspace-actions"><span className="teacher-notification-dot" aria-hidden="true" /><Link href="/teacher/profile" aria-label="Teacher profile" className="teacher-avatar">T</Link></span></header>{children}</div>
+    <div className="teacher-workspace-main"><header className="teacher-workspace-topbar"><nav aria-label="Site navigation"><Link href="/teacher/courses">Courses</Link><Link href="/teacher/profile">Teachers</Link><Link href="/teacher/courses">Curricula</Link></nav><span className="teacher-workspace-actions"><TeacherNotifications /><Link href="/teacher/profile" aria-label="Teacher profile" className="teacher-avatar">T</Link></span></header>{children}</div>
   </div>;
 }

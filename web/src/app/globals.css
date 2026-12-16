@@ -878,3 +878,151 @@ a.meeting-link:hover { background: #ece0ff; }
   .agenda-item { flex-wrap: wrap; }
   .admin-record .admin-actions { width: 100%; }
 }
+
+
+/* Teacher notifications and workspace */
+.teacher-notifications { position: relative; }
+.teacher-bell-button { display: grid; place-items: center; position: relative; width: 40px; height: 40px; border: 1px solid #e9dff0; border-radius: 13px; background: #fff; color: #644483; cursor: pointer; }
+.teacher-bell-button:hover, .teacher-bell-button[aria-expanded="true"] { background: #f3e9ff; }
+.teacher-bell-dot { position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; background: #d44284; border: 2px solid white; border-radius: 50%; }
+.teacher-notification-panel { position: absolute; z-index: 30; top: calc(100% + 9px); right: 0; width: min(340px, 85vw); max-height: 65vh; overflow: auto; background: white; border: 1px solid #e8dbef; border-radius: 16px; box-shadow: 0 14px 36px #38234a24; padding: 10px; }
+.teacher-notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 12px; color: #33243f; }
+.teacher-notification-heading span { color: #7346a2; font-size: .75rem; }
+.teacher-notification-panel > p { padding: 8px; color: #63566e; font-size: .85rem; }
+.teacher-notification-item { display: grid; gap: 5px; width: 100%; text-align: left; padding: 11px; border: 0; border-radius: 10px; background: white; color: #352842; cursor: pointer; overflow-wrap: anywhere; }
+.teacher-notification-item:hover, .teacher-notification-item.unread { background: #f5edff; }
+.teacher-notification-item span { color: #65586d; font-size: .82rem; line-height: 1.45; }
+.teacher-library-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; width: 100%; }
+.teacher-library-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid #eadff0; border-radius: 17px; background: #fff; box-shadow: 0 5px 16px #4a285b0a; min-width: 0; }
+.teacher-library-cover { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 78px; padding: 14px; border-radius: 12px; color: #68399c; background: linear-gradient(120deg,#f0dfff,#fbe4f3); }
+.teacher-library-cover.tone-1 { background: linear-gradient(120deg,#e0efff,#ecf6ff); color: #315e96; }
+.teacher-library-cover.tone-2 { background: linear-gradient(120deg,#fff0d7,#fae5ee); color: #8a5524; }
+.teacher-library-cover span { font-size: .75rem; font-weight: 750; }
+.teacher-library-card .review-card-heading { width: 100%; align-items: flex-start; flex-wrap: wrap; }
+.teacher-library-card .review-card-heading > span:nth-child(2) { flex: 1; min-width: 110px; overflow-wrap: anywhere; }
+.teacher-library-card .status-icon { display: none; }
+.teacher-library-meta { display: grid; gap: 6px; color: #655871; font-size: .8rem; }
+.teacher-library-meta span, .teacher-library-link { display: inline-flex; align-items: center; gap: 6px; }
+.teacher-library-link { color: #7040a7; font-size: .85rem; font-weight: 750; }
+.teacher-upload-field { display: grid; gap: 7px; margin: 12px 0; color: #504956; font-size: .8rem; font-weight: 700; }
+.teacher-course-form .teacher-upload-button { position: relative; display: inline-flex; align-items: center; justify-content: center; justify-self: start; padding: 10px 15px; margin: 0; border: 1px solid #c5a3e6; border-radius: 10px; background: #f2e8ff; color: #63359a; cursor: pointer; overflow: hidden; }
+.teacher-course-form .teacher-upload-button:focus-within { outline: 2px solid #7841b1; outline-offset: 2px; }
+.teacher-course-form .teacher-upload-button input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.teacher-upload-field small { color: #766980; font-weight: 500; overflow-wrap: anywhere; }
+.teacher-support-card, .teacher-support-empty { margin: 12px 0; padding: clamp(16px, 2vw, 24px); border: 1px solid #eadff0; border-radius: 16px; background: linear-gradient(115deg,#faf4ff,#fff 75%); box-shadow: 0 4px 15px #5334660a; }
+.teacher-support-card .review-card-heading strong { color: #352442; }
+.teacher-support-message { color: #584962; font-size: .95rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.teacher-support-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #655571; font-size: .9rem; }
+.support-card h2 { font-size: 1.25rem; }
+.support-card > p, .support-aside p, .support-card label, .support-card input, .support-card select, .support-card textarea { font-size: .9rem; }
+.support-card input, .support-card select, .support-card textarea { padding: 11px 12px; }
+.support-aside h3 { font-size: 1.1rem; }
+
+
+/* Consistent document widths in teacher reviews */
+.admin-teacher-record .admin-teacher-details { flex: 1 1 24rem; min-width: 0; }
+.admin-teacher-record .admin-credential-list { width: 100%; max-width: 42rem; }
+.admin-teacher-record .admin-credential-list > div { width: 100%; box-sizing: border-box; }
+.admin-teacher-record .admin-credential-list > div > span { flex: 1; overflow-wrap: anywhere; }
+.admin-teacher-record .admin-credential-list .text-link { padding: 7px 10px; border-radius: 8px; background: #f0e4fc; color: #65379a; }
+.admin-teacher-record .admin-credential-list .text-link:hover { background: #e5d3f8; }
+@media (max-width: 640px) {
+  .admin-teacher-record .admin-teacher-details { flex-basis: 100%; }
+}
+
+.teacher-support-page { width: min(100%, 1000px); margin: 0 auto; }
+.teacher-support-back { display: inline-flex; align-items: center; gap: 7px; color: #7043a5; font-size: .85rem; font-weight: 700; margin-bottom: 22px; }
+.teacher-support-back:hover { text-decoration: underline; }
+.teacher-support-header { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.teacher-support-header-icon, .teacher-support-card-icon { display: grid; place-items: center; flex: none; color: #69409a; background: #efe3ff; }
+.teacher-support-header-icon { width: 52px; height: 52px; border-radius: 17px; }
+.teacher-support-header h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -.045em; color: #251c30; }
+.teacher-support-header p { margin: 5px 0 0; color: #6d6378; font-size: .95rem; line-height: 1.5; }
+.teacher-support-filters { display: flex; gap: 5px; flex-wrap: wrap; padding: 5px; border: 1px solid #e9e0ef; border-radius: 14px; background: #f4eef9; width: fit-content; max-width: 100%; margin-bottom: 22px; }
+.teacher-support-filters button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 10px; padding: 9px 12px; color: #665772; background: transparent; font-size: .82rem; font-weight: 700; }
+.teacher-support-filters button[aria-pressed="true"] { color: #623294; background: #fff; box-shadow: 0 2px 6px #48295c15; }
+.teacher-support-filters button span { border-radius: 99px; background: #e9dff3; padding: 2px 6px; font-size: .72rem; }
+.teacher-support-list { display: grid; gap: 14px; }
+.teacher-support-page .teacher-support-card { margin: 0; padding: clamp(16px, 2.5vw, 24px); border: 1px solid #e8dfee; border-radius: 18px; background: #fff; box-shadow: 0 4px 16px #4226550a; }
+.teacher-support-card-head { display: flex; gap: 12px; align-items: flex-start; }
+.teacher-support-card-icon { width: 39px; height: 39px; border-radius: 12px; }
+.teacher-support-card-title { flex: 1; min-width: 0; }
+.teacher-support-card-title h2 { margin: 0 0 5px; color: #2c2037; font-size: 1.1rem; font-weight: 750; overflow-wrap: anywhere; }
+.teacher-support-card-title span, .teacher-support-card-footer time { display: inline-flex; align-items: center; gap: 6px; color: #70647b; font-size: .8rem; overflow-wrap: anywhere; }
+.teacher-support-card-title svg, .teacher-support-card-footer svg { flex: none; }
+.teacher-support-status { flex: none; padding: 5px 10px; border-radius: 99px; font-size: .72rem; font-weight: 750; text-transform: capitalize; background: #f0e5ff; color: #63349d; }
+.teacher-support-status.status-open { background: #fff0d8; color: #805016; }
+.teacher-support-status.status-resolved, .teacher-support-status.status-closed { background: #e2f4e9; color: #21623c; }
+.teacher-support-page .teacher-support-message { margin: 16px 0; padding: 13px 15px; border-radius: 11px; background: #faf7fc; color: #493d53; font-size: .93rem; line-height: 1.6; }
+.teacher-support-card-footer, .teacher-support-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.teacher-support-card-footer { justify-content: space-between; }
+.teacher-support-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 13px; border-radius: 10px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.teacher-support-action.secondary { border: 1px solid #dfd1eb; color: #624187; background: #fff; }
+.teacher-support-action.primary { border: 1px solid #7040ac; color: #fff; background: #7040ac; }
+.teacher-support-action:hover:not(:disabled) { filter: brightness(.94); }
+.teacher-support-action:disabled { opacity: .55; cursor: not-allowed; }
+.teacher-support-page button:focus-visible, .teacher-support-back:focus-visible { outline: 3px solid #9563d4; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .teacher-support-card-head { flex-wrap: wrap; }
+  .teacher-support-card-title { flex-basis: calc(100% - 55px); }
+  .teacher-support-card-footer { align-items: flex-start; flex-direction: column; }
+  .teacher-support-actions { width: 100%; }
+  .teacher-support-action { flex: 1; }
+}
+
+/* Account status confirmation */
+.admin-account-confirm-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 28px;
+  border: 1px solid #e5dced;
+  border-radius: 24px;
+  background: #fff;
+  color: #231d30;
+  box-shadow: 0 20px 70px #30203933;
+}
+.admin-account-confirm-dialog::backdrop { background: #21172b66; }
+.admin-account-confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  color: #b42342;
+  background: #fce8ed;
+  margin-bottom: 16px;
+}
+.admin-account-confirm-icon.is-reactivate { color: #247044; background: #e1f4e7; }
+.admin-account-confirm-dialog h2 { margin: 0 0 8px; font-size: 24px; font-weight: 750; line-height: 1.2; }
+.admin-account-confirm-dialog p { margin: 0; color: #63596d; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.admin-account-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+.admin-account-confirm-actions button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-account-confirm-cancel { background: #fff; color: #463952; border: 1px solid #ded4e7; }
+.admin-account-confirm-submit { background: #b42342; color: white; border: 1px solid transparent; }
+.admin-account-confirm-submit.is-reactivate { background: #247044; }
+.admin-account-confirm-actions button:focus-visible { outline: 3px solid #a279dc; outline-offset: 3px; }
+.admin-account-confirm-actions button:disabled { opacity: .65; cursor: wait; }
+
+.admin-refunded-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid #b8dfc6;
+  border-radius: 999px;
+  background: #e4f5e9;
+  color: #22633a;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}

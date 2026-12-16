@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -25,7 +25,6 @@ import {
   Sparkles,
   Star,
   X,
-  Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -77,6 +76,7 @@ const navigation = [
 
 export default function Home() {
   const router = useRouter();
+  const pathname = usePathname();
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
@@ -100,6 +100,15 @@ export default function Home() {
   const [learningCourseId, setLearningCourseId] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authResolved) return;
+    if (isSignedIn && accountRole === "student" && pathname === "/") {
+      router.replace("/student/dashboard" + window.location.search + window.location.hash);
+    } else if (!isSignedIn && pathname === "/student/dashboard") {
+      router.replace("/login?role=student");
+    }
+  }, [accountRole, authResolved, isSignedIn, pathname, router]);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -263,7 +272,8 @@ export default function Home() {
   const pageTitle = activeNav === "Overview" ? "Home" : activeNav === "My learning" ? "My courses" : activeNav === "Explore courses" ? "Browse courses" : activeNav;
   const nextCourse = courseData.find((course) => activeCourseIds?.includes(course.id) && course.progress < 100);
 
-  if (!authResolved || !isSignedIn) return <LandingPage />;
+  if (!authResolved) return <main className="auth-page"><p role="status">Loading your account…</p></main>;
+  if (!isSignedIn) return pathname === "/" ? <LandingPage /> : <main className="auth-page"><p role="status">Opening sign-in…</p></main>;
 
   return (
     <div className="app-shell">
@@ -301,14 +311,6 @@ export default function Home() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="streak-card">
-            <div className="streak-icon"><Zap size={18} fill="currentColor" /></div>
-            <div>
-              <strong>Your study streak</strong>
-              <p>Keep learning to build your streak.</p>
-            </div>
-            <ArrowDownRight size={16} className="streak-arrow" />
-          </div>
           <button className="profile-row" onClick={() => setActiveNav("Profile")}>
             <span className="avatar avatar-student">{profileName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
             <span className="profile-copy"><strong>{profileName}</strong><small>Student account</small></span>

@@ -3,6 +3,7 @@ import swagger from "@fastify/swagger";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { ApiError, authenticatedDatabase, publicDatabase } from "./supabase.js";
 import { functionRequestSchemas, tableBodySchema, tableQuerySchema } from "./request-schemas.js";
+import { swaggerDocsHtml } from "./swagger-docs.js";
 
 const courseFields = "id,title,description,subject,curriculum,grade,delivery_type,course_price,starts_at,ends_at,teacher_id,created_at";
 
@@ -349,22 +350,8 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     return { ...data, teacher_verification_status: teacherProfile?.verification_status ?? null };
   });
 
-  app.get("/docs", { schema: { hide: true } }, async (_request, reply) => reply.type("text/html; charset=utf-8").send(`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>iLearn API Documentation</title>
-    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.32.6/swagger-ui.css" />
-  </head>
-  <body>
-    <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist@5.32.6/swagger-ui-bundle.js"></script>
-    <script>
-      window.onload = () => window.ui = SwaggerUIBundle({ url: "/openapi.json", dom_id: "#swagger-ui", deepLinking: true });
-    </script>
-  </body>
-</html>`));
+  app.get("/docs", { schema: { hide: true } }, async (_request, reply) =>
+    reply.type("text/html; charset=utf-8").send(swaggerDocsHtml()));
 
   return app;
 }

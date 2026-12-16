@@ -47,10 +47,11 @@ export default function CalendarView() {
       const sessionIds = [...new Set((grants ?? []).map((g) => g.live_session_id).filter((id): id is string => Boolean(id)))];
       const from = new Date(month.getFullYear(), month.getMonth(), 1).toISOString();
       const to = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString();
+      const sessionDateFilter = `and(starts_at.gte.${from},starts_at.lt.${to})`;
       const empty = Promise.resolve({ data: [], error: null });
       const [cs, ss, cl, sl] = await Promise.all([
-        courseIds.length ? db.from("live_sessions").select("id,title,starts_at,ends_at,course_id,status").in("status", ["scheduled", "completed"]).gte("starts_at", from).lt("starts_at", to).in("course_id", courseIds) : empty,
-        sessionIds.length ? db.from("live_sessions").select("id,title,starts_at,ends_at,course_id,status").in("status", ["scheduled", "completed"]).gte("starts_at", from).lt("starts_at", to).in("id", sessionIds) : empty,
+        courseIds.length ? db.from("live_sessions").select("id,title,starts_at,ends_at,course_id,status").in("status", ["scheduled", "completed"]).or(sessionDateFilter).in("course_id", courseIds) : empty,
+        sessionIds.length ? db.from("live_sessions").select("id,title,starts_at,ends_at,course_id,status").in("status", ["scheduled", "completed"]).or(sessionDateFilter).in("id", sessionIds) : empty,
         courseIds.length ? db.from("lectures").select("id,title,course_id,completion_window_hours,published_at").eq("status", "published").in("course_id", courseIds) : empty,
         lectureIds.length ? db.from("lectures").select("id,title,course_id,completion_window_hours,published_at").eq("status", "published").in("id", lectureIds) : empty,
       ]);

@@ -10,9 +10,10 @@ export function getPostLoginDestination(input: {
   const isTeacher = input.role === "teacher" || input.signupPersona === "teacher";
   if (isTeacher && input.teacherVerification !== "verified") return "/teacher/apply";
 
-  const fallback = isTeacher ? "/teacher/dashboard" : "/";
+  const fallback = isTeacher ? "/teacher/dashboard" : "/student/dashboard";
   const destination = safeInternalRedirect(input.requestedNext, fallback);
   const path = new URL(destination, "https://ilearn.invalid").pathname.replace(/\/$/, "") || "/";
+  if (!isTeacher && path === "/") return "/student/dashboard" + destination.slice(1);
   if (path === "/onboarding" || path === "/teacher/apply" || path === "/login" || path === "/signup") return fallback;
   return destination;
 }

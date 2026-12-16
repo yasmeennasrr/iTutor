@@ -29,7 +29,7 @@ export default function OnboardingPage() {
       }
       const { data } = await supabase.from("student_profiles").select("curriculum, grade, subjects").eq("user_id", user.id).maybeSingle();
       if (data?.curriculum && data.grade && data.subjects?.length) {
-        router.replace("/");
+        router.replace("/student/dashboard");
         return;
       }
       if (data) {
@@ -67,7 +67,7 @@ export default function OnboardingPage() {
       setErrorMessage(error.message);
       return;
     }
-    router.replace("/");
+    router.replace("/student/dashboard");
     router.refresh();
   }
 

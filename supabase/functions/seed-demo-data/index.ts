@@ -87,6 +87,9 @@ const courses: CourseSeed[] = [
   { teacher: 8, title: "German Abitur: Academic Reading and Writing", curriculum: curricula[6], grade: "Grade 12", subject: "English", description: "Practice analytical reading, evidence-based writing, and clear organization for upper-secondary academic examinations.", topics: [topic("Analytical reading", "Identify an author's claim, supporting reasoning, and perspective.", ["Separate the main claim from examples.", "Notice tone and audience.", "Check whether evidence supports the claim."]), topic("Comparative writing", "Compare two texts using a consistent point of comparison.", ["Organize by shared themes or criteria.", "Use evidence from both texts.", "Explain meaningful similarities and differences."]), topic("Revision and accuracy", "Edit an argument for precision, cohesion, and grammatical control.", ["Keep tense consistent.", "Use explicit references between ideas.", "Read each sentence for clarity."])] },
   { teacher: 4, title: "Canadian Chemistry: Bonding and Reactions", curriculum: curricula[4], grade: "Grade 12", subject: "Chemistry", description: "Review chemical bonding, reaction types, balancing equations, and quantitative reasoning for senior secondary chemistry.", delivery: "live_only", topics: [topic("Atomic structure and bonding", "Relate valence electrons to ionic and covalent bonding.", ["Ions form by electron transfer.", "Covalent bonds share electron pairs.", "Formulae reflect charge balance or atom ratios."]), topic("Reaction equations", "Classify common reactions and balance equations using atom conservation.", ["Atoms are conserved in chemical change.", "Coefficients change amounts, not formula identities.", "Check every element on both sides."]), topic("Quantitative reactions", "Use mole ratios to connect reactant amounts to product amounts.", ["Balance before calculating.", "Convert mass to moles with molar mass.", "Identify the limiting reactant."])] },
   { teacher: 4, title: "German Abitur Chemistry: Equilibrium and Acids", curriculum: curricula[6], grade: "Grade 12", subject: "Chemistry", description: "Develop a sound model of dynamic equilibrium, acid-base behavior, and quantitative interpretation of chemical systems.", delivery: "live_only", topics: [topic("Dynamic equilibrium", "Explain equal forward and reverse rates in a closed system.", ["Concentrations remain constant at equilibrium.", "The reaction has not stopped.", "Changing conditions can shift equilibrium."]), topic("Acids and bases", "Compare acid-base models and interpret pH as a measure related to hydrogen ions.", ["Strong acids ionize extensively.", "Neutralization forms water and a salt in common reactions.", "A one-unit pH change represents a tenfold change."]), topic("Equilibrium reasoning", "Use qualitative evidence and equilibrium expressions to predict system behavior.", ["Temperature can change the equilibrium constant.", "Concentration changes affect the reaction quotient.", "State assumptions when approximating."])] },
+  { teacher: -1, title: "Thanaweya Biology: Cell Structure Foundations", curriculum: curricula[0], grade: "Grade 11", subject: "Biology", description: "Explore cell structures, membrane transport and the organization of living organisms through introductory examples.", topics: [topic("Cell structures", "Identify the functions of common cell organelles.", ["The nucleus contains genetic material.","Ribosomes synthesize proteins.","Mitochondria release energy through respiration."]), topic("Membrane transport", "Compare diffusion, osmosis and active transport.", ["Diffusion moves particles down a concentration gradient.","Osmosis is the movement of water across a partially permeable membrane.","Active transport requires energy."]), topic("Levels of organization", "Connect cells to tissues, organs and organ systems.", ["Similar cells can form tissues.","Organs contain different tissues.","Organ systems work together."])] },
+  { teacher: 3, title: "Thanaweya Chemistry: Atomic Structure Foundations", curriculum: curricula[0], grade: "Grade 11", subject: "Chemistry", description: "Build introductory chemistry skills by studying atomic structure, the periodic table and simple chemical bonding.", topics: [topic("Atoms and isotopes", "Describe protons, neutrons, electrons and isotopes.", ["Protons have positive charge.","Isotopes have the same proton number.","Electrons have negative charge."]), topic("Periodic patterns", "Read groups and periods in the periodic table.", ["Groups are vertical columns.","Periods are horizontal rows.","Elements in a group often have similar properties."]), topic("Chemical bonding", "Compare ionic and covalent bonding.", ["Ionic bonding involves attraction between oppositely charged ions.","Covalent bonds involve shared electrons.","Valence electrons participate in bonding."])] },
+  { teacher: 1, title: "Thanaweya Mathematics: Algebra Foundations", curriculum: curricula[0], grade: "Grade 11", subject: "Mathematics", description: "Develop Grade 11 algebra skills with linear equations, functions and graphical representations.", topics: [topic("Linear equations", "Solve equations using equivalent operations.", ["Apply the same operation to both sides.","Collect like terms.","Check solutions by substitution."]), topic("Functions", "Interpret input, output and function notation.", ["A function assigns one output to each input.","The domain contains permitted inputs.","Evaluate f(x) by substituting for x."]), topic("Graphs and gradients", "Connect linear equations to straight-line graphs.", ["Gradient is change in y divided by change in x.","The y-intercept is the value at x = 0.","A positive gradient rises from left to right."])] },
 ];
 
 const quizBanks: Record<string, Array<{ prompt: string; options: string[]; answer: number }>> = {
@@ -311,6 +314,12 @@ Deno.serve(async (req: Request) => {
     const { data: currentStudentProfiles, error: studentProfilesError } = await admin.from("student_profiles").select("user_id,curriculum,grade,subjects").in("user_id", studentIds);
     if (studentProfilesError) throw studentProfilesError;
     const preferenceById = new Map((currentStudentProfiles ?? []).map((row) => [row.user_id, row]));
+    for (const student of students) {
+      const existing = preferenceById.get(student.id);
+      if (existing?.curriculum) student.curriculum = existing.curriculum;
+      if (existing?.grade) student.grade = existing.grade;
+      if (existing?.subjects?.length) student.subjects = existing.subjects;
+    }
     const studentProfileRows = students.map((student) => {
       const existing = preferenceById.get(student.id);
       return {
@@ -499,13 +508,13 @@ Deno.serve(async (req: Request) => {
     }
 
     for (const student of students) {
-      const matches = availableCourses.filter((course) => course.curriculum === student.curriculum);
-      const candidates = matches.length ? matches : availableCourses;
+      const candidates = availableCourses.filter((course) => course.curriculum === student.curriculum && course.grade === student.grade);
+      if (!candidates.length) continue;
       const selected = [];
       const first = candidates[student.index % candidates.length];
       selected.push(first);
       if (candidates.length > 1) {
-        const second = candidates[(student.index * 2 + 1) % candidates.length];
+        const second = candidates[(student.index % candidates.length + 1) % candidates.length];
         if (!selected.some((course) => course.id === second.id)) selected.push(second);
       }
       for (const course of selected) {
@@ -525,7 +534,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const yasmeen = students.find((student) => student.email === "yasmeennasr@aucegypt.edu")!;
-    const yasmeenCourses = [0, 13, 22].map((index) => availableCourses[index]);
+    const yasmeenCourses = [0, 13, 22].map((index) => availableCourses[index])
+      .filter((course) => course && course.curriculum === yasmeen.curriculum && course.grade === yasmeen.grade);
     for (const course of yasmeenCourses) {
       if (!purchaseByStudentCourse.has(yasmeen.id + ":" + course.id)) buyCourse(yasmeen, course, "course");
     }
@@ -533,8 +543,8 @@ Deno.serve(async (req: Request) => {
     for (const [courseIndex, course] of availableCourses.entries()) {
       let enrolledIds = purchasedByCourse.get(course.id) ?? [];
       if (enrolledIds.length < 2) {
-        const eligible = students.filter((student) => student.curriculum === course.curriculum);
-        const group = eligible.length ? eligible : students;
+        const group = students.filter((student) => student.curriculum === course.curriculum && student.grade === course.grade);
+        if (!group.length) continue;
         const picks = [group[courseIndex % group.length], group[(courseIndex + 1) % group.length]];
         for (const student of picks) {
           if (!purchaseByStudentCourse.has(student.id + ":" + course.id)) {
@@ -600,8 +610,9 @@ Deno.serve(async (req: Request) => {
     const supportSubjects = ["Question about a lesson", "Help with a revision resource", "Course access question", "Quiz retake clarification", "Upcoming live session"];
     for (let i = 0; i < 12; i++) {
       const student = students[(i * 3 + 2) % students.length];
-      const courseId = (courseForStudent.get(student.id) ?? [availableCourses[i].id])[0];
-      const course = availableCourses.find((item) => item.id === courseId)!;
+      const courseId = courseForStudent.get(student.id)?.[0];
+      const course = availableCourses.find((item) => item.id === courseId);
+      if (!course) continue;
       supportRows.push({
         id: idFor("support:" + i), student_id: student.id, course_id: course.id,
         teacher_id: course.teacher_id, subject: supportSubjects[i % supportSubjects.length],

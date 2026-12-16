@@ -18,6 +18,6 @@ The API listens at `http://localhost:4000`. Swagger UI is at `/docs`; the OpenAP
 - `/api/v1/data/{table}`: authenticated reads and writes for the allowlisted application tables.
 - `POST /api/v1/rpc/{function}`: authenticated calls to allowlisted application database functions.
 
-Swagger UI is at `/docs`. It can be opened without an account; health and published-course routes are public. Protected routes require a Supabase Auth bearer token when called from Swagger. The web app attaches its current user's token automatically.
+Swagger UI is at `/docs`. It can be opened without an account; health and published-course routes are public. Use the iLearn sign-in form on the Swagger page to authorize protected routes with an existing account. The token stays in the page session. The web app attaches its current user's token automatically.
 
 All database gateway requests are verified with Supabase Auth and forwarded with the caller's identity, so PostgreSQL row-level security and database constraints remain in effect. The API does not use a service-role key. Course file uploads and downloads use Supabase Storage's own authenticated policies.
