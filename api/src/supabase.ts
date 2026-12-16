@@ -30,5 +30,9 @@ export async function authenticatedDatabase(request: FastifyRequest): Promise<{ 
   const db = createSupabaseClient(match[1]);
   const { data, error } = await db.auth.getUser(match[1]);
   if (error || !data.user) throw new ApiError(401, "The sign-in token is invalid or expired.");
+  const { data: profile, error: profileError } = await db.from("profiles").select("account_status").eq("id", data.user.id).maybeSingle();
+  if (profileError) throw new ApiError(500, "The account profile could not be loaded.");
+  if (!profile) throw new ApiError(404, "The account profile was not found.");
+  if (profile.account_status === "suspended") throw new ApiError(403, "Account banned. Please contact iLearn support.");
   return { db, user: data.user };
 }
