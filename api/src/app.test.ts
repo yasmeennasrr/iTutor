@@ -146,6 +146,17 @@ test("health reports service availability", async () => {
   assert.deepEqual(response.json(), { status: "ok" });
 });
 
+test("forwards the calendar's combined session date range", async () => {
+  const range = "(and(starts_at.gte.2026-12-01T00:00:00.000Z,starts_at.lt.2027-01-01T00:00:00.000Z))";
+  const query = new URLSearchParams({ or: range, status: "in.(scheduled,completed)" });
+  const response = await app.inject({ method: "GET", url: `/api/v1/live-sessions?${query}`, headers: { authorization: `Bearer ${validToken}` } });
+  assert.equal(response.statusCode, 200);
+  assert.ok(upstreamCalls.some(({ url }) => {
+    const upstream = new URL(url);
+    return upstream.pathname === "/rest/v1/live_sessions" && upstream.searchParams.get("or") === range;
+  }));
+});
+
 test("OpenAPI documents each table operation with clear operation names", async () => {
   assert.deepEqual(
     [...new Set(featureApiRoutes.map((route) => route.table))].sort(),
