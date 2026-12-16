@@ -7,7 +7,7 @@ import { GraduationCap, LockKeyhole, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { safeInternalRedirect } from "@/lib/safe-redirect";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiRequestError } from "@/lib/api";
 
 export default function LoginForm({ persona }: { persona: "student" | "teacher" }) {
   const router = useRouter();
@@ -28,7 +28,7 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setBusy(false);
-      setErrorMessage(error.message);
+      setErrorMessage(error.code === "user_banned" || /banned|disabled/i.test(error.message) ? "Account banned. Please contact iLearn support." : error.message);
       return;
     }
 
@@ -36,10 +36,10 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     if (data.session?.access_token) {
       try {
         profile = await apiRequest<{ role: "student" | "teacher" | "admin"; teacher_verification_status: string | null }>("/api/v1/me", { accessToken: data.session.access_token });
-      } catch {
+      } catch (error) {
         await supabase.auth.signOut();
         setBusy(false);
-        setErrorMessage("We couldn’t load your account from the backend. Please try again.");
+        setErrorMessage(error instanceof ApiRequestError && error.status === 403 ? "Account banned. Please contact iLearn support." : "We couldn’t load your account from the backend. Please try again.");
         return;
       }
     }
