@@ -26,7 +26,7 @@ export default function TeacherNotifications() {
     setError(""); setItems((data ?? []) as Notice[]);
   }, []);
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(load);
     const timer = window.setInterval(() => void load(), 30000);
     const refresh = () => void load();
     window.addEventListener("focus", refresh);
