@@ -834,3 +834,47 @@ a { color: inherit; text-decoration: none; }
 .admin-modal-action:hover:not(:disabled) { filter:brightness(.95); }
 .admin-modal-action:disabled { opacity:.55; cursor:not-allowed; }
 .admin-modal-action:focus-visible, .admin-course-tabs button:focus-visible { outline:3px solid #9164db; outline-offset:2px; }
+
+
+/* Admin decisions share a responsive size and aligned controls. */
+.admin-record { flex-wrap: wrap; }
+.admin-record .admin-actions { flex: 0 1 auto; }
+.admin-record .admin-decision-button {
+  min-height: clamp(32px, 2.7vw, 40px);
+  padding: clamp(6px, .65vw, 10px) clamp(11px, 1.1vw, 17px);
+  font-size: clamp(.72rem, .65rem + .2vw, .85rem);
+  line-height: 1.2;
+}
+.admin-record .admin-actions .admin-decision-verify,
+.admin-record .admin-actions .admin-decision-reject { min-width: 6.5rem; }
+.admin-record .admin-decision-button svg { width: 1.1em; height: 1.1em; flex: none; }
+
+.support-history { margin-top: 24px; padding: clamp(16px, 2.2vw, 26px); border: 1px solid #eee4f2; border-radius: 18px; background: #fff; }
+.support-history-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.support-history-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 13px; color: #7545b0; background: #f0e5ff; }
+.support-history-heading h2, .support-request-heading h3 { margin: 0; }
+.support-history-heading h2 { font-size: 1.2rem; }
+.support-history-heading p { margin: 3px 0 0; color: #716679; font-size: .85rem; }
+.support-request-list { display: grid; gap: 12px; }
+.support-request-card { padding: 16px; border: 1px solid #eee6f3; border-radius: 14px; background: linear-gradient(110deg, #fcf8ff, #fff 75%); }
+.support-request-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.support-request-course { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 7px; color: #7042a8; font-size: .75rem; font-weight: 700; }
+.support-request-heading h3 { color: #30243c; font-size: 1rem; overflow-wrap: anywhere; }
+.support-request-status { padding: 5px 10px; border-radius: 999px; background: #f0e3ff; color: #6936a5; font-size: .72rem; font-weight: 700; text-transform: capitalize; }
+.support-request-status.is-resolved { background: #e2f5e9; color: #216b42; }
+.support-request-card p { margin: 10px 0; color: #554a60; font-size: .9rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.support-request-card small, .support-history-empty { display: flex; align-items: center; gap: 7px; color: #74687e; font-size: .75rem; }
+.support-history-empty { padding: 14px; border-radius: 12px; background: #faf6ff; font-size: .85rem; }
+.support-history-empty p { margin: 0; }
+
+.meeting-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; padding: 7px 11px; border: 1px solid #d6c3ef; border-radius: 999px; color: #6435a1; background: #f6efff; font-size: .78rem; font-weight: 700; text-decoration: none; }
+a.meeting-link:hover { background: #ece0ff; }
+.meeting-link-disabled { border-color: #e4e2e7; background: #f0eff2; color: #77717d; cursor: not-allowed; }
+.calendar-event-finished .agenda-event strong, .calendar-event-finished .live-session-details h2, .event-finished { text-decoration: line-through; color: #82798a; }
+.calendar-event-finished .agenda-line { opacity: .4; }
+.live-session-section { margin-top: 22px; }
+.live-session-section > h2 { font-size: 1.15rem; }
+@media(max-width: 560px) {
+  .agenda-item { flex-wrap: wrap; }
+  .admin-record .admin-actions { width: 100%; }
+}
