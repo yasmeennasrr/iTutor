@@ -52,10 +52,10 @@ export default function TeacherSupportPage() {
     {notice && <p className="admin-notice" role="status">{notice}</p>}
     {error && <><p className="form-error" role="alert">{error}</p><button className="secondary-button" onClick={() => void load()}>Try again</button></>}
     {loading && <p role="status">Loading course support requests…</p>}
-    {!loading && !error && requests.length === 0 && <div className="empty-state">No student questions have been sent to you yet. <Link href="/teacher/courses">View My Courses <ArrowRight size={14} /></Link></div>}
-    {!loading && requests.map((request) => <article className="review-card" key={request.id}>
+    {!loading && !error && requests.length === 0 && <div className="teacher-support-empty">No student questions have been sent to you yet. <Link href="/teacher/courses">View My Courses <ArrowRight size={14} /></Link></div>}
+    {!loading && requests.map((request) => <article className="teacher-support-card" key={request.id}>
       <div className="review-card-heading"><span className="status-icon"><ShieldCheck size={18} /></span><span><strong>{request.subject}</strong><small>{request.courseTitle} · {new Date(request.created_at).toLocaleString()}</small></span><span className="review-status">{request.status.replace("_", " ")}</span></div>
-      <p>{request.message}</p>
+      <p className="teacher-support-message">{request.message}</p>
       {request.status !== "resolved" && request.status !== "closed" && <div className="review-actions"><button className="secondary-button" disabled={busy} onClick={() => void updateStatus(request.id, "in_progress")}>Mark in progress</button><button className="primary-button" disabled={busy} onClick={() => void updateStatus(request.id, "resolved")}>Resolve request</button></div>}
     </article>)}
   </section></main>;
