@@ -146,6 +146,15 @@ test("health reports service availability", async () => {
   assert.deepEqual(response.json(), { status: "ok" });
 });
 
+test("Swagger offers account sign-in without exposing private credentials", async () => {
+  const response = await app.inject({ method: "GET", url: "/docs" });
+  assert.equal(response.statusCode, 200);
+  assert.match(response.body, /Sign in to Swagger/);
+  assert.match(response.body, /preauthorizeApiKey\("supabaseBearer", session.access_token\)/);
+  assert.match(response.body, /persistAuthorization: false/);
+  assert.doesNotMatch(response.body, /SUPABASE_SERVICE_ROLE_KEY/);
+});
+
 test("forwards the calendar's combined session date range", async () => {
   const range = "(and(starts_at.gte.2026-12-01T00:00:00.000Z,starts_at.lt.2027-01-01T00:00:00.000Z))";
   const query = new URLSearchParams({ or: range, status: "in.(scheduled,completed)" });
