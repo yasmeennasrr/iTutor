@@ -801,3 +801,26 @@ a { color: inherit; text-decoration: none; }
   .admin-filter-row { align-items:stretch; }
   .admin-filter-select { flex:1;min-width:calc(50% - 8px); }
 }
+
+
+.admin-decision-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 17px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s, box-shadow .15s;
+}
+.admin-decision-verify { background: #167647; color: white; }
+.admin-decision-verify:hover:not(:disabled) { background: #105d37; }
+.admin-decision-reject { background: #c5354d; color: white; }
+.admin-decision-reject:hover:not(:disabled) { background: #a5263c; }
+.admin-decision-button:focus-visible { outline: 3px solid #9164db; outline-offset: 3px; }
+.admin-decision-button:disabled { opacity: .6; cursor: not-allowed; }
+.admin-ban-button { width: 100%; margin-top: 18px; }
