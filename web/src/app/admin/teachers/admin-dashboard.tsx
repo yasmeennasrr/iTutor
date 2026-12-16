@@ -58,7 +58,7 @@ export default function AdminDashboard() {
       db.from("courses").select("id,teacher_id,title,subject,curriculum,grade,status,moderation_status,moderation_reason").order("updated_at", { ascending: false }),
       db.from("reviews").select("id,course_id,student_id,rating,body,created_at").eq("moderation_status", "flagged").order("created_at", { ascending: true }),
       db.from("purchases").select("id,student_id,course_id,purchase_type,amount,currency,payment_status,created_at").in("payment_status", ["paid", "refunded"]).order("created_at", { ascending: false }).limit(100),
-      db.from("profiles").select("id", { count: "exact", head: true }).eq("role", "teacher"),
+      db.from("teacher_profiles").select("user_id", { count: "exact", head: true }).eq("verification_status", "verified"),
       db.from("profiles").select("id", { count: "exact", head: true }).eq("role", "student"),
       db.rpc("admin_list_accounts", { p_search: null, p_role: null }),
     ]);
@@ -107,10 +107,19 @@ export default function AdminDashboard() {
   const grades = useMemo(() => [...new Set(courses.map((course) => course.grade))].sort(), [courses]);
   const subjects = useMemo(() => [...new Set(courses.map((course) => course.subject))].sort(), [courses]);
   async function reviewTeacher(userId: string, decision: "verified" | "rejected") {
+    setTab("Teachers");
     setBusyId(userId);
     const { error } = await createClient().rpc("review_teacher_application", { p_teacher_id: userId, p_decision: decision });
     setBusyId("");
-    if (error) setMessage(error.message); else { await load(); setMessage(`Teacher application ${decision}.`); }
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    setApplications((current) => current.filter((application) => application.user_id !== userId));
+    if (decision === "verified") setTeacherCount((count) => count + 1);
+    setTab("Teachers");
+    setMessage(decision === "verified" ? "Teacher verified successfully." : "Teacher rejected successfully.");
   }
   async function moderateCourse(action: "flag" | "remove") {
     if (!moderating) return;
@@ -145,7 +154,7 @@ export default function AdminDashboard() {
   }
 
   const totalRevenue = purchases.filter((purchase) => purchase.payment_status === "paid").reduce((sum, purchase) => sum + Number(purchase.amount), 0);
-  const totalTeachers = teacherCount || courses.reduce((set, course) => set.add(course.teacher_id), new Set<string>()).size;
+  const totalTeachers = teacherCount;
   return <main className="admin-shell">
     <aside className="admin-sidebar"><Link href="/admin/teachers" className="brand"><span className="brand-mark"><ShieldCheck size={20} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><div className="admin-nav">{tabs.map(({ label, icon: Icon }) => <button key={label} className={tab === label ? "admin-nav-item active" : "admin-nav-item"} onClick={() => { setTab(label); setSearch(""); }}><Icon size={16} />{label}</button>)}</div><div className="admin-sidebar-footer"><span className="admin-avatar">{adminName.slice(0, 1).toUpperCase()}</span><span><strong>{adminName}</strong><small>Administrator</small></span><Link href="/login" onClick={async (event) => { event.preventDefault(); await createClient().auth.signOut({ scope: "local" }); window.location.replace("/login?role=admin&signedOut=1"); }} aria-label="Sign out">Sign out</Link></div></aside>
     <section className="admin-main"><header className="admin-topbar"><div><span className="eyebrow"><ShieldCheck size={14} /> ADMIN WORKSPACE</span><h1>{tab === "Dashboard" ? `Welcome, ${adminName}!` : tab}</h1></div>{(tab === "Courses" || tab === "Users") && <label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "Courses" ? "Search courses or teachers…" : "Search by name or email…"} /></label>}</header>
