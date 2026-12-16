@@ -5,12 +5,12 @@ const student = { role: "student" as const, teacherVerification: null, requested
 
 describe("post-login destination", () => {
   it("sends existing students home when an old signup link requests onboarding", () => {
-    expect(getPostLoginDestination({ ...student, requestedNext: "/onboarding" })).toBe("/");
-    expect(getPostLoginDestination({ ...student, requestedNext: "/onboarding?step=1" })).toBe("/");
+    expect(getPostLoginDestination({ ...student, requestedNext: "/onboarding" })).toBe("/student/dashboard");
+    expect(getPostLoginDestination({ ...student, requestedNext: "/onboarding?step=1" })).toBe("/student/dashboard");
   });
   it("preserves legitimate return destinations", () => {
-    expect(getPostLoginDestination({ ...student, requestedNext: "/?checkoutCourse=course-1" })).toBe("/?checkoutCourse=course-1");
-    expect(getPostLoginDestination({ ...student, requestedNext: "https://example.com" })).toBe("/");
+    expect(getPostLoginDestination({ ...student, requestedNext: "/?checkoutCourse=course-1" })).toBe("/student/dashboard?checkoutCourse=course-1");
+    expect(getPostLoginDestination({ ...student, requestedNext: "https://example.com" })).toBe("/student/dashboard");
   });
   it("routes teachers according to verification", () => {
     expect(getPostLoginDestination({ ...student, role: "teacher", teacherVerification: "verified", requestedNext: "/teacher/apply" })).toBe("/teacher/dashboard");
