@@ -91,6 +91,7 @@ const optionalNullableUuid = nullable(uuidArgument);
 
 export const functionRequestSchemas: Record<string, JsonSchema> = {
   admin_list_accounts: requiredObject({ p_search: nullable(text(300)), p_role: { type: "string", nullable: true, enum: ["student", "teacher", null] } }, []),
+  admin_remove_review: requiredObject({ p_review_id: uuidArgument }, ["p_review_id"]),
   admin_moderate_course: requiredObject({ p_course_id: uuidArgument, p_action: { type: "string", enum: ["flag", "remove"] }, p_reason: { type: "string", minLength: 4, maxLength: 1000 } }, ["p_course_id", "p_action", "p_reason"]),
   admin_set_account_status: requiredObject({ p_user_id: uuidArgument, p_status: { type: "string", enum: ["active", "suspended"] } }, ["p_user_id", "p_status"]),
   auto_verify_teacher_application: requiredObject({}, []),

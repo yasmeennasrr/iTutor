@@ -37,6 +37,7 @@ const validTablePayloads: Record<string, Record<string, unknown>> = {
 };
 const validFunctionPayloads: Record<string, Record<string, unknown>> = {
   "/api/v1/admin/accounts/search": { p_search: null, p_role: null },
+  "/api/v1/admin/reviews/remove": { p_review_id: testUuid },
   "/api/v1/admin/courses/moderate": { p_course_id: testUuid, p_action: "flag", p_reason: "Policy review required." },
   "/api/v1/admin/accounts/status": { p_user_id: testUuid, p_status: "suspended" },
   "/api/v1/teachers/applications/auto-verify": {},
@@ -56,6 +57,7 @@ const validFunctionPayloads: Record<string, Record<string, unknown>> = {
 };
 const rpcEndpoints = [
   ["/api/v1/admin/accounts/search", "admin_list_accounts"],
+  ["/api/v1/admin/reviews/remove", "admin_remove_review"],
   ["/api/v1/admin/courses/moderate", "admin_moderate_course"],
   ["/api/v1/admin/accounts/status", "admin_set_account_status"],
   ["/api/v1/teachers/applications/auto-verify", "auto_verify_teacher_application"],

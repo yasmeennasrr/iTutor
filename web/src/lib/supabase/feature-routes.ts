@@ -20,6 +20,7 @@ export const tableFeaturePaths = {
 
 export const functionFeaturePaths = {
   admin_list_accounts: "/api/v1/admin/accounts/search",
+  admin_remove_review: "/api/v1/admin/reviews/remove",
   admin_moderate_course: "/api/v1/admin/courses/moderate",
   admin_set_account_status: "/api/v1/admin/accounts/status",
   auto_verify_teacher_application: "/api/v1/teachers/applications/auto-verify",
