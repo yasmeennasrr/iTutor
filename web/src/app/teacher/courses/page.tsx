@@ -79,7 +79,7 @@ export default function TeacherCoursesPage() {
     const { error: updateError } = await createClient().from("courses").update({ status: "published" }).eq("id", courseId);
     setBusy(false);
     if (updateError) {
-      setError("Add and publish the required course content before publishing this course.");
+      setError(updateError.message || "Add the required course content before publishing this course.");
       return;
     }
     setNotice("Course published to the catalog.");
