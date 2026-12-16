@@ -17,7 +17,7 @@ describe("feature-specific API routing", () => {
 
   it("maps every supported database function to its named action route", () => {
     expect(Object.keys(functionFeaturePaths).sort()).toEqual([
-      "admin_list_accounts", "admin_moderate_course", "admin_set_account_status",
+      "admin_list_accounts", "admin_moderate_course", "admin_remove_review", "admin_set_account_status",
       "auto_verify_teacher_application", "create_simulated_purchase", "lecture_deadline",
       "mark_notification_read", "record_lecture_progress", "request_teacher_payout",
       "review_teacher_application", "save_quiz_question", "report_course_review",
