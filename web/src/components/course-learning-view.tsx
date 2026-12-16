@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, LockKeyhole } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, LockKeyhole, Video } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import CourseReviewForm from "@/components/course-review-form";
 import { canAccessLiveSession } from "@/lib/learning-rules";
+import { getSafeMeetingUrl, isSessionFinished, meetingLinkLabel } from "@/lib/live-session";
 
 type Lesson = {
   id: string;
@@ -21,7 +22,7 @@ type Lesson = {
   deadline?: string;
   accessible: boolean;
 };
-type LiveSession = { id: string; title: string; starts_at: string; ends_at: string; meeting_url?: string };
+type LiveSession = { id: string; title: string; starts_at: string; ends_at: string; status: string; meeting_url?: string };
 
 export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
   courseId: string;
@@ -54,7 +55,7 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
     const [courseResult, courseEntitlementResult, sessionResult] = await Promise.all([
       db.from("courses").select("title,subject,ends_at,delivery_type").eq("id", courseId).maybeSingle(),
       db.from("entitlements").select("id").eq("student_id", user.id).eq("course_id", courseId).is("revoked_at", null).limit(1),
-      db.from("live_sessions").select("id,title,starts_at,ends_at").eq("course_id", courseId).eq("status", "scheduled").order("starts_at"),
+      db.from("live_sessions").select("id,title,starts_at,ends_at,status").eq("course_id", courseId).in("status", ["scheduled", "completed"]).order("starts_at"),
     ]);
     const initialError = courseResult.error ?? courseEntitlementResult.error ?? sessionResult.error;
     if (initialError) { setAccess(false); setMessage(initialError.message); setLoading(false); return; }
@@ -76,14 +77,15 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
     setTitle(c?.title ?? "Course");
     setSubject(c?.subject ?? "");
     setIsLiveOnly(c?.delivery_type === "live_only");
+    const scheduledIds = entitledSessions.filter((session) => session.status === "scheduled").map((session) => session.id);
+    const links = scheduledIds.length
+      ? await db.from("live_session_links").select("session_id,meeting_url").in("session_id", scheduledIds)
+      : { data: [], error: null };
+    if (links.error) setMessage(links.error.message);
+    const linkBySession = new Map((links.data ?? []).map((link) => [link.session_id, getSafeMeetingUrl(link.meeting_url)]));
+    setLiveSessions(entitledSessions.map((session) => ({ ...session, meeting_url: linkBySession.get(session.id) })));
     if (c?.delivery_type === "live_only") {
       setAccess(courseAccess || entitledSessions.length > 0);
-      if (entitledSessions.length) {
-        const { data: links, error: linksError } = await db.from("live_session_links").select("session_id,meeting_url").in("session_id", entitledSessions.map((session) => session.id));
-        if (linksError) { setAccess(false); setMessage(linksError.message); }
-        const linkBySession = new Map((links ?? []).map((link) => [link.session_id, link.meeting_url]));
-        setLiveSessions(entitledSessions.map((session) => ({ ...session, meeting_url: linkBySession.get(session.id) })));
-      } else setLiveSessions([]);
       setLessons([]);
       setLoading(false);
       return;
@@ -102,7 +104,7 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
     const ownedLectureIds = new Set((lectureEntitlements.data ?? []).map((row) => row.lecture_id));
     const accessibleIds = new Set(allRows.filter((row) => courseAccess || ownedLectureIds.has(row.id)).map((row) => row.id));
     const accessibleLectureIds = [...accessibleIds];
-    setAccess(courseAccess || accessibleLectureIds.length > 0);
+    setAccess(courseAccess || accessibleLectureIds.length > 0 || entitledSessions.length > 0);
     const [assets, progress] = await Promise.all([
       accessibleLectureIds.length ? db.from("lecture_assets").select("lecture_id,video_url").in("lecture_id", accessibleLectureIds) : Promise.resolve({ data: [], error: null }),
       accessibleLectureIds.length ? db.from("learning_progress").select("lecture_id,watched_seconds,video_duration_seconds,completed_at").in("lecture_id", accessibleLectureIds) : Promise.resolve({ data: [], error: null }),
@@ -161,7 +163,17 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
   if (loading) return <section className="subpage">Loading your course…</section>;
   if (!access && message) return <section className="subpage"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> Back to courses</button><h1>{title}</h1><p className="form-error" role="alert">{message}</p><button className="secondary-button" onClick={() => setRetryCount((count) => count + 1)}>Try again <ArrowRight size={15} /></button></section>;
   if (!access) return <section className="subpage"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> Back to courses</button><h1>{title}</h1><p>This account does not have course access. Find the course in Explore courses to purchase access.</p>{message && <p className="form-error">{message}</p>}</section>;
-  if (isLiveOnly) return <section className="subpage learning-page-content"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> My learning</button><span className="eyebrow">{subject}</span><h1>{title}</h1><p>Sessions included with your purchase appear here. The meeting link becomes available while a session is in progress.</p>{message && <p className="form-error" role="alert">{message}</p>}<div className="live-session-list">{liveSessions.map((session) => { const startsAt = new Date(session.starts_at); const endsAt = new Date(session.ends_at); const canJoin = currentTime > 0 && Boolean(session.meeting_url) && startsAt.getTime() <= currentTime && endsAt.getTime() > currentTime; return <article className="live-session-card" key={session.id}><div className="live-session-details"><span className="calendar-icon"><CalendarDays size={18} /></span><div><h2>{session.title}</h2><p><Clock3 size={14} /> {startsAt.toLocaleString()} – {endsAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p></div></div>{canJoin ? <a className="primary-button" href={session.meeting_url} target="_blank" rel="noreferrer">Join live session <ArrowRight size={15} /></a> : <span className="session-join-note">{session.meeting_url ? "Join link available during the session" : "The teacher has not added a meeting link yet"}</span>}</article>; })}{liveSessions.length === 0 && <div className="empty-state">No purchased live sessions are currently scheduled.</div>}</div></section>;
+  const sessionList = <section className="live-session-section"><h2>Live sessions</h2><div className="live-session-list">{liveSessions.map((session) => {
+    const startsAt = new Date(session.starts_at), endsAt = new Date(session.ends_at);
+    const finished = isSessionFinished(session.ends_at, session.status, currentTime || Date.now());
+    return <article className={`live-session-card ${finished ? "calendar-event-finished" : ""}`} key={session.id}>
+      <div className="live-session-details"><span className="calendar-icon"><CalendarDays size={18} /></span><div><h2>{session.title}</h2><p><Clock3 size={14} /> {startsAt.toLocaleString()} – {endsAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p></div></div>
+      {session.meeting_url && !finished
+        ? <a className="meeting-link" href={session.meeting_url} target="_blank" rel="noopener noreferrer"><Video size={16} /> {meetingLinkLabel(session.meeting_url)} <ArrowRight size={14} /></a>
+        : <span className="meeting-link meeting-link-disabled" aria-disabled="true"><Video size={16} /> {finished ? "Session ended" : "Link unavailable"}</span>}
+    </article>;
+  })}{!liveSessions.length && <div className="empty-state">No purchased live sessions are currently scheduled.</div>}</div></section>;
+  if (isLiveOnly) return <section className="subpage learning-page-content"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> My learning</button><span className="eyebrow">{subject}</span><h1>{title}</h1><p>Join your purchased live sessions using the meeting links below.</p>{message && <p className="form-error" role="alert">{message}</p>}{sessionList}</section>;
 
   return <section className="subpage learning-page-content">
     <button className="text-link" onClick={onBack}><ArrowLeft size={15} /> My learning</button>
@@ -176,6 +188,7 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
         ? <button className={`lesson-item ${selected?.id === lesson.id ? "lesson-item-active" : ""}`} key={lesson.id} onClick={() => { setSelectedId(lesson.id); saved.current = lesson.watched_seconds; }}><span className="lesson-status">{lesson.completed_at ? <Check size={15} /> : lesson.sequence_number}</span><span><strong>{lesson.title}</strong><small>{lesson.completed_at ? "Completed" : lesson.watched_seconds ? "In progress" : `${lesson.completion_window_hours}h to complete`}</small></span></button>
         : <div className="lesson-item lesson-item-locked" key={lesson.id}><span className="lesson-status"><LockKeyhole size={14} /></span><span><strong>{lesson.sequence_number}. {lesson.title}</strong><small>Not included in your access</small></span><button type="button" className="text-link" onClick={() => onBuyLecture(lesson.id)}>View purchase options</button></div>)}</aside>
     </div>
+    {liveSessions.length > 0 && sessionList}
     <CourseReviewForm courseId={courseId} />
   </section>;
 }
