@@ -58,13 +58,12 @@ export default function AdminDashboard() {
       db.from("courses").select("id,teacher_id,title,subject,curriculum,grade,status,moderation_status,moderation_reason").order("updated_at", { ascending: false }),
       db.from("reviews").select("id,course_id,student_id,rating,body,created_at").eq("moderation_status", "flagged").order("created_at", { ascending: true }),
       db.from("purchases").select("id,student_id,course_id,purchase_type,amount,currency,payment_status,created_at").in("payment_status", ["paid", "refunded"]).order("created_at", { ascending: false }).limit(100),
-      db.from("teacher_profiles").select("user_id", { count: "exact", head: true }).eq("verification_status", "verified"),
       db.from("profiles").select("id", { count: "exact", head: true }).eq("role", "student"),
       db.rpc("admin_list_accounts", { p_search: null, p_role: null }),
     ]);
     const error = results.find((result) => result.error)?.error;
     if (error) { setMessage(error.message); setLoading(false); return; }
-    const [teacherResult, courseResult, reviewResult, purchaseResult, teacherCountResult, studentCountResult, accountResult] = results;
+    const [teacherResult, courseResult, reviewResult, purchaseResult, studentCountResult, accountResult] = results;
     const applicationsData = (teacherResult.data ?? []) as Application[];
     const courseData = (courseResult.data ?? []) as Course[];
     const reviewData = (reviewResult.data ?? []) as Review[];
@@ -83,13 +82,11 @@ export default function AdminDashboard() {
     setAccounts((accountResult.data ?? []) as Account[]);
     setPurchases(purchaseData.map((row) => ({ ...row, courseTitle: row.course_id ? courseTitles.get(row.course_id) ?? "Course" : row.purchase_type.replace("_", " ") })));
     setTeacherNames(new Map(((personResult.data ?? []) as Array<{ id: string; full_name: string }>).map((row) => [row.id, row.full_name || "Teacher"])));
-    setTeacherCount(teacherCountResult.count ?? 0);
     setStudentCount(studentCountResult.count ?? 0);
     setLoading(false);
   }
 
   const [studentCount, setStudentCount] = useState(0);
-  const [teacherCount, setTeacherCount] = useState(0);
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, []);
 
   const filteredCourses = useMemo(() => courses.filter((course) =>
@@ -117,7 +114,9 @@ export default function AdminDashboard() {
     }
 
     setApplications((current) => current.filter((application) => application.user_id !== userId));
-    if (decision === "verified") setTeacherCount((count) => count + 1);
+    setAccounts((current) => current.map((account) => account.id === userId
+      ? { ...account, verification_status: decision, role: decision === "verified" ? "teacher" : account.role }
+      : account));
     setTab("Teachers");
     setMessage(decision === "verified" ? "Teacher verified successfully." : "Teacher rejected successfully.");
   }
@@ -154,7 +153,7 @@ export default function AdminDashboard() {
   }
 
   const totalRevenue = purchases.filter((purchase) => purchase.payment_status === "paid").reduce((sum, purchase) => sum + Number(purchase.amount), 0);
-  const totalTeachers = teacherCount;
+  const totalTeachers = accounts.filter((account) => account.role === "teacher" && account.verification_status === "verified").length;
   return <main className="admin-shell">
     <aside className="admin-sidebar"><Link href="/admin/teachers" className="brand"><span className="brand-mark"><ShieldCheck size={20} /></span><span>iLearn<span className="brand-dot">.</span></span></Link><div className="admin-nav">{tabs.map(({ label, icon: Icon }) => <button key={label} className={tab === label ? "admin-nav-item active" : "admin-nav-item"} onClick={() => { setTab(label); setSearch(""); }}><Icon size={16} />{label}</button>)}</div><div className="admin-sidebar-footer"><span className="admin-avatar">{adminName.slice(0, 1).toUpperCase()}</span><span><strong>{adminName}</strong><small>Administrator</small></span><Link href="/login" onClick={async (event) => { event.preventDefault(); await createClient().auth.signOut({ scope: "local" }); window.location.replace("/login?role=admin&signedOut=1"); }} aria-label="Sign out">Sign out</Link></div></aside>
     <section className="admin-main"><header className="admin-topbar"><div><span className="eyebrow"><ShieldCheck size={14} /> ADMIN WORKSPACE</span><h1>{tab === "Dashboard" ? `Welcome, ${adminName}!` : tab}</h1></div>{(tab === "Courses" || tab === "Users") && <label className="admin-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "Courses" ? "Search courses or teachers…" : "Search by name or email…"} /></label>}</header>
