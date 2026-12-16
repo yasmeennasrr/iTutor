@@ -95,7 +95,7 @@ export default function SignupForm({ persona }: { persona: "student" | "teacher"
           {!createdButPhotoFailed && <button className="primary-button auth-submit" disabled={busy}>{busy ? "Creating account…" : "Create account"} <span>→</span></button>}
         </form>
         {createdButPhotoFailed && <Link className="primary-button auth-submit" href="/teacher/apply">Continue to application <span>→</span></Link>}
-        <p className="auth-switch">Already have an account? <Link href={`/login?role=${persona}&next=${encodeURIComponent(persona === "teacher" ? "/teacher/apply" : "/onboarding")}`}>Log in</Link></p>
+        <p className="auth-switch">Already have an account? <Link href={`/login?role=${persona}`}>Log in</Link></p>
         {persona === "student" ? <p className="auth-switch teacher-signup-prompt">Want to become a teacher? <Link href="/signup?role=teacher">Apply to teach</Link></p> : <p className="auth-switch">Joining as a student? <Link href="/signup?role=student">Create a student account</Link></p>}
         <div className="auth-note"><LockKeyhole size={14} /> Teacher accounts are reviewed before course publishing.</div>
       </section>
