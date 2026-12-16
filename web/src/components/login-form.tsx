@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getPostLoginDestination } from "@/lib/post-login";
 import { apiRequest, ApiRequestError } from "@/lib/api";
+import { getLoginErrorMessage } from "@/lib/login-access";
 
 export default function LoginForm({ persona }: { persona: "student" | "teacher" }) {
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setBusy(false);
-      setErrorMessage(error.code === "user_banned" || /banned|disabled/i.test(error.message) ? "Account banned. Please contact iLearn support." : error.message);
+      setErrorMessage(getLoginErrorMessage(error));
       return;
     }
 
@@ -37,9 +38,9 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
       try {
         profile = await apiRequest<{ role: "student" | "teacher" | "admin"; teacher_verification_status: string | null }>("/api/v1/me", { accessToken: data.session.access_token });
       } catch (error) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
         setBusy(false);
-        setErrorMessage(error instanceof ApiRequestError && error.status === 403 ? "Account banned. Please contact iLearn support." : "We couldn’t load your account from the backend. Please try again.");
+        setErrorMessage(error instanceof ApiRequestError && error.status === 401 ? "Your sign-in expired. Please log in again." : "We couldn’t load your account. Please try again.");
         return;
       }
     }
