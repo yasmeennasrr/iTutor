@@ -115,7 +115,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
     "support_requests", "teacher_profiles",
   ]);
   const allowedFunctions = new Set([
-    "admin_list_accounts", "admin_moderate_course", "admin_set_account_status",
+    "admin_list_accounts", "admin_moderate_course", "admin_remove_review", "admin_set_account_status",
     "auto_verify_teacher_application", "create_simulated_purchase",
     "lecture_deadline", "mark_notification_read", "record_lecture_progress",
     "request_teacher_payout", "review_teacher_application", "save_quiz_question",
@@ -236,6 +236,7 @@ export async function buildApp(app = Fastify({ logger: true, bodyLimit: 1_048_57
 
   const namedFunctions = [
     { name: "admin_list_accounts", path: "/api/v1/admin/accounts/search", tag: "Administration", summary: "Search student and teacher accounts" },
+    { name: "admin_remove_review", path: "/api/v1/admin/reviews/remove", tag: "Administration", summary: "Remove a flagged review" },
     { name: "admin_moderate_course", path: "/api/v1/admin/courses/moderate", tag: "Administration", summary: "Flag or remove a course" },
     { name: "admin_set_account_status", path: "/api/v1/admin/accounts/status", tag: "Administration", summary: "Ban or reactivate an account" },
     { name: "auto_verify_teacher_application", path: "/api/v1/teachers/applications/auto-verify", tag: "Teacher verification", summary: "Check a teacher application automatically" },
