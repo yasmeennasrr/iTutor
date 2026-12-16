@@ -929,3 +929,43 @@ a.meeting-link:hover { background: #ece0ff; }
 @media (max-width: 640px) {
   .admin-teacher-record .admin-teacher-details { flex-basis: 100%; }
 }
+
+.teacher-support-page { width: min(100%, 1000px); margin: 0 auto; }
+.teacher-support-back { display: inline-flex; align-items: center; gap: 7px; color: #7043a5; font-size: .85rem; font-weight: 700; margin-bottom: 22px; }
+.teacher-support-back:hover { text-decoration: underline; }
+.teacher-support-header { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.teacher-support-header-icon, .teacher-support-card-icon { display: grid; place-items: center; flex: none; color: #69409a; background: #efe3ff; }
+.teacher-support-header-icon { width: 52px; height: 52px; border-radius: 17px; }
+.teacher-support-header h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -.045em; color: #251c30; }
+.teacher-support-header p { margin: 5px 0 0; color: #6d6378; font-size: .95rem; line-height: 1.5; }
+.teacher-support-filters { display: flex; gap: 5px; flex-wrap: wrap; padding: 5px; border: 1px solid #e9e0ef; border-radius: 14px; background: #f4eef9; width: fit-content; max-width: 100%; margin-bottom: 22px; }
+.teacher-support-filters button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 10px; padding: 9px 12px; color: #665772; background: transparent; font-size: .82rem; font-weight: 700; }
+.teacher-support-filters button[aria-pressed="true"] { color: #623294; background: #fff; box-shadow: 0 2px 6px #48295c15; }
+.teacher-support-filters button span { border-radius: 99px; background: #e9dff3; padding: 2px 6px; font-size: .72rem; }
+.teacher-support-list { display: grid; gap: 14px; }
+.teacher-support-page .teacher-support-card { margin: 0; padding: clamp(16px, 2.5vw, 24px); border: 1px solid #e8dfee; border-radius: 18px; background: #fff; box-shadow: 0 4px 16px #4226550a; }
+.teacher-support-card-head { display: flex; gap: 12px; align-items: flex-start; }
+.teacher-support-card-icon { width: 39px; height: 39px; border-radius: 12px; }
+.teacher-support-card-title { flex: 1; min-width: 0; }
+.teacher-support-card-title h2 { margin: 0 0 5px; color: #2c2037; font-size: 1.1rem; font-weight: 750; overflow-wrap: anywhere; }
+.teacher-support-card-title span, .teacher-support-card-footer time { display: inline-flex; align-items: center; gap: 6px; color: #70647b; font-size: .8rem; overflow-wrap: anywhere; }
+.teacher-support-card-title svg, .teacher-support-card-footer svg { flex: none; }
+.teacher-support-status { flex: none; padding: 5px 10px; border-radius: 99px; font-size: .72rem; font-weight: 750; text-transform: capitalize; background: #f0e5ff; color: #63349d; }
+.teacher-support-status.status-open { background: #fff0d8; color: #805016; }
+.teacher-support-status.status-resolved, .teacher-support-status.status-closed { background: #e2f4e9; color: #21623c; }
+.teacher-support-page .teacher-support-message { margin: 16px 0; padding: 13px 15px; border-radius: 11px; background: #faf7fc; color: #493d53; font-size: .93rem; line-height: 1.6; }
+.teacher-support-card-footer, .teacher-support-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.teacher-support-card-footer { justify-content: space-between; }
+.teacher-support-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 13px; border-radius: 10px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.teacher-support-action.secondary { border: 1px solid #dfd1eb; color: #624187; background: #fff; }
+.teacher-support-action.primary { border: 1px solid #7040ac; color: #fff; background: #7040ac; }
+.teacher-support-action:hover:not(:disabled) { filter: brightness(.94); }
+.teacher-support-action:disabled { opacity: .55; cursor: not-allowed; }
+.teacher-support-page button:focus-visible, .teacher-support-back:focus-visible { outline: 3px solid #9563d4; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .teacher-support-card-head { flex-wrap: wrap; }
+  .teacher-support-card-title { flex-basis: calc(100% - 55px); }
+  .teacher-support-card-footer { align-items: flex-start; flex-direction: column; }
+  .teacher-support-actions { width: 100%; }
+  .teacher-support-action { flex: 1; }
+}
