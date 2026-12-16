@@ -165,7 +165,7 @@ export default function CourseLearningView({ courseId, onBack, onBuyLecture }: {
   if (!access) return <section className="subpage"><button className="text-link" onClick={onBack}><ArrowLeft size={15} /> Back to courses</button><h1>{title}</h1><p>This account does not have course access. Find the course in Explore courses to purchase access.</p>{message && <p className="form-error">{message}</p>}</section>;
   const sessionList = <section className="live-session-section"><h2>Live sessions</h2><div className="live-session-list">{liveSessions.map((session) => {
     const startsAt = new Date(session.starts_at), endsAt = new Date(session.ends_at);
-    const finished = isSessionFinished(session.ends_at, session.status, currentTime || Date.now());
+    const finished = isSessionFinished(session.ends_at, session.status, currentTime);
     return <article className={`live-session-card ${finished ? "calendar-event-finished" : ""}`} key={session.id}>
       <div className="live-session-details"><span className="calendar-icon"><CalendarDays size={18} /></span><div><h2>{session.title}</h2><p><Clock3 size={14} /> {startsAt.toLocaleString()} – {endsAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p></div></div>
       {session.meeting_url && !finished
