@@ -1010,3 +1010,19 @@ a.meeting-link:hover { background: #ece0ff; }
 .admin-account-confirm-submit.is-reactivate { background: #247044; }
 .admin-account-confirm-actions button:focus-visible { outline: 3px solid #a279dc; outline-offset: 3px; }
 .admin-account-confirm-actions button:disabled { opacity: .65; cursor: wait; }
+
+.admin-refunded-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid #b8dfc6;
+  border-radius: 999px;
+  background: #e4f5e9;
+  color: #22633a;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
