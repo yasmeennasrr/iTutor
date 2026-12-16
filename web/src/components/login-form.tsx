@@ -6,7 +6,7 @@ import { FormEvent, useState } from "react";
 import { GraduationCap, LockKeyhole, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { safeInternalRedirect } from "@/lib/safe-redirect";
+import { getPostLoginDestination } from "@/lib/post-login";
 import { apiRequest, ApiRequestError } from "@/lib/api";
 
 export default function LoginForm({ persona }: { persona: "student" | "teacher" }) {
@@ -46,21 +46,16 @@ export default function LoginForm({ persona }: { persona: "student" | "teacher" 
     setBusy(false);
 
     const requestedNext = new URL(window.location.href).searchParams.get("next");
-    if (profile?.role === "admin") {
-      router.replace("/admin/teachers");
-      router.refresh();
+    if (!profile) {
+      setErrorMessage("We couldn’t load your account. Please try again.");
       return;
     }
-    const isTeacherPersona = persona === "teacher"
-      || profile?.role === "teacher"
-      || data.user?.user_metadata?.signup_persona === "teacher";
-    const isVerifiedTeacher = profile?.role === "teacher" && profile.teacher_verification_status === "verified";
-    const defaultDestination = isVerifiedTeacher
-      ? "/teacher/dashboard"
-      : isTeacherPersona ? "/teacher/apply" : "/";
-    const destination = isTeacherPersona && !isVerifiedTeacher
-      ? "/teacher/apply"
-      : safeInternalRedirect(requestedNext, defaultDestination);
+    const destination = getPostLoginDestination({
+      role: profile.role,
+      teacherVerification: profile.teacher_verification_status,
+      signupPersona: data.user?.user_metadata?.signup_persona,
+      requestedNext,
+    });
     router.replace(destination);
     router.refresh();
   }
