@@ -6,7 +6,7 @@ describe("login messages", () => {
     expect(getLoginErrorMessage({ code: "user_banned", message: "User is banned" })).toBe(ACCOUNT_BANNED_MESSAGE);
     expect(getLoginErrorMessage({ message: "Account suspended" })).toBe(ACCOUNT_BANNED_MESSAGE);
   });
-  it("offers support without revealing account status for generic credentials errors", () => {
+  it("keeps generic credentials errors separate from ban messages", () => {
     expect(getLoginErrorMessage({ code: "invalid_credentials", message: "Invalid login credentials" })).toBe(INVALID_LOGIN_MESSAGE);
     expect(getLoginErrorMessage({ message: "Invalid login credentials" })).toBe(INVALID_LOGIN_MESSAGE);
   });
