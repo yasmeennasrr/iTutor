@@ -1,3 +1,7 @@
+export class ApiRequestError extends Error {
+  constructor(public readonly status: number) { super(`API request failed (${status}).`); }
+}
+
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_ILEARN_API_URL ?? "https://ilearn-api-omega.vercel.app").replace(/\/$/, "");
 
 export type PublishedCourse = {
@@ -26,7 +30,7 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
-    throw new Error(`API request failed (${response.status}).`);
+    throw new ApiRequestError(response.status);
   }
 
   return response.json() as Promise<T>;

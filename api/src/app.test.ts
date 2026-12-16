@@ -80,6 +80,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 let originalFetch: typeof fetch;
 let upstreamFailure = false;
 let missingProfile = false;
+let suspendedProfile = false;
 const upstreamCalls: Array<{ url: string; method: string }> = [];
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
@@ -104,7 +105,7 @@ before(async () => {
     }
 
     upstreamCalls.push({ url: requestUrl.toString(), method });
-    if (upstreamFailure) return jsonResponse({ message: "Database policy denied the request" }, 403);
+    if (upstreamFailure && !(requestUrl.pathname === "/rest/v1/profiles" && requestUrl.searchParams.get("select") === "account_status")) return jsonResponse({ message: "Database policy denied the request" }, 403);
     if (method === "HEAD") return new Response(null, { status: 200, headers: { "content-range": "0-0/1" } });
     if (requestUrl.pathname === "/rest/v1/courses") {
       return jsonResponse([], 200, { "content-range": "0-0/0" });
@@ -112,7 +113,7 @@ before(async () => {
     if (requestUrl.pathname === "/rest/v1/profiles") {
       return missingProfile
         ? jsonResponse([])
-        : jsonResponse({ id: userId, full_name: "Test Student", role: "student", account_status: "active" });
+        : jsonResponse({ id: userId, full_name: "Test Student", role: "student", account_status: suspendedProfile ? "suspended" : "active" });
     }
     if (requestUrl.pathname === "/rest/v1/teacher_profiles") return jsonResponse(null);
     return jsonResponse([]);
@@ -426,9 +427,24 @@ test("current account API returns the signed-in profile and reports missing, abs
   const notFound = await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${validToken}` } });
   assert.equal(notFound.statusCode, 404);
   missingProfile = false;
+  suspendedProfile = true;
+  const banned = await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${validToken}` } });
+  assert.equal(banned.statusCode, 403);
+  assert.match(banned.body, /Account banned/);
+  const blocked = await app.inject({ method: "GET", url: "/api/v1/account/profile", headers: { authorization: `Bearer ${validToken}` } });
+  assert.equal(blocked.statusCode, 403);
+  suspendedProfile = false;
 });
 
 test("unknown resources and functions are rejected, and the named APIs preserve upstream error responses", async () => {
   assert.equal((await app.inject({ method: "GET", url: "/api/v1/data/not_a_table", headers: { authorization: `Bearer ${validToken}` } })).statusCode, 404);
   assert.equal((await app.inject({ method: "POST", url: "/api/v1/rpc/not_a_function", headers: { authorization: `Bearer ${validToken}` }, payload: {} })).statusCode, 404);
+});
+
+test("course moderation accepts unflag and rejects unknown actions", async () => {
+  const url = "/api/v1/admin/courses/moderate";
+  const headers = { authorization: `Bearer ${validToken}` };
+  const payload = { p_course_id: testUuid, p_action: "unflag", p_reason: "Flag cleared." };
+  assert.equal((await app.inject({ method: "POST", url, headers, payload })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url, headers, payload: { ...payload, p_action: "approve" } })).statusCode, 400);
 });
