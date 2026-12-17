@@ -6,7 +6,7 @@ export default function AuthHistoryGuard() {
   useEffect(() => {
     const isProtectedPage = () => {
       const path = window.location.pathname;
-      return path === "/" || path === "/admin" || path.startsWith("/admin/")
+      return path === "/" || path === "/student/dashboard" || path.startsWith("/student/") || path === "/admin" || path.startsWith("/admin/")
         || path === "/teacher" || path.startsWith("/teacher/");
     };
     const hideCachedAccountPage = (event: PageTransitionEvent) => {
