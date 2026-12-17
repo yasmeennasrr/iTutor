@@ -39,6 +39,7 @@ import ResourcesView from "@/components/resources-view";
 import StudentInsightsView from "@/components/student-insights-view";
 import { studentSubjects } from "@/lib/student-options";
 import { getPublishedCourses } from "@/lib/api";
+import { readStudentView, studentViewUrl, type StudentView } from "@/lib/student-navigation";
 
 type Course = {
   id: string;
@@ -77,7 +78,9 @@ const navigation = [
 export default function Home() {
   const router = useRouter();
   const pathname = usePathname();
-  const [activeNav, setActiveNav] = useState("Overview");
+  const [studentView, setStudentView] = useState<StudentView>({ section: "Overview", learningId: "", previewId: "" });
+  const activeNav = studentView.section;
+  const learningCourseId = studentView.learningId;
   const [query, setQuery] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
   const [studentPreferences, setStudentPreferences] = useState<StudentPreferences | null>(null);
@@ -96,10 +99,36 @@ export default function Home() {
   const [authResolved, setAuthResolved] = useState(() => !isSupabaseConfigured());
   const [accountRole, setAccountRole] = useState("");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [activeCourse, setActiveCourse] = useState<Course | null>(null);
-  const [learningCourseId, setLearningCourseId] = useState("");
+  const activeCourse = courseData.find((course) => course.id === studentView.previewId) ?? null;
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  function navigateStudentView(view: StudentView, checkout?: Record<string, string>) {
+    const next = studentViewUrl(window.location.href, view, checkout);
+    if (next !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.pushState(null, "", next);
+    }
+    setStudentView(view);
+  }
+
+  function setActiveNav(section: string) {
+    navigateStudentView({ section, learningId: "", previewId: "" });
+  }
+
+  function setLearningCourseId(learningId: string) {
+    navigateStudentView({ section: activeNav, learningId, previewId: "" });
+  }
+
+  function setActiveCourse(course: Course | null) {
+    navigateStudentView({ section: activeNav, learningId: "", previewId: course?.id ?? "" });
+  }
+
+  useEffect(() => {
+    const syncView = () => setStudentView(readStudentView(window.location.href));
+    syncView();
+    window.addEventListener("popstate", syncView);
+    return () => window.removeEventListener("popstate", syncView);
+  }, []);
 
   useEffect(() => {
     if (!authResolved) return;
@@ -248,16 +277,6 @@ export default function Home() {
     return () => { cancelled = true; };
   }, [workspaceRefresh, router]);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const checkoutCourseId = params.get("checkoutCourse");
-    if (!checkoutCourseId) return;
-    const course = courseData.find((item) => item.id === checkoutCourseId);
-    if (!course) return;
-    const timeout = window.setTimeout(() => setActiveCourse(course), 0);
-    return () => window.clearTimeout(timeout);
-  }, [courseData]);
-
   const visibleCourses = useMemo(() => {
     const source = activeNav === "Explore courses" || activeCourseIds === null
       ? courseData
@@ -346,7 +365,7 @@ export default function Home() {
         </header>
 
         <div className="page-content">
-          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} onBuyLecture={(lectureId) => { const course = courseData.find((item) => item.id === learningCourseId); if (!course) return; const url = new URL(window.location.href); url.searchParams.set("checkoutCourse", course.id); url.searchParams.set("checkoutType", "lecture"); url.searchParams.set("checkoutLecture", lectureId); window.history.replaceState(null, "", url.pathname + url.search); setLearningCourseId(""); setActiveCourse(course); }} /> : activeNav === "Calendar" ? (
+          {learningCourseId ? <CourseLearningView courseId={learningCourseId} onBack={() => { setLearningCourseId(""); setWorkspaceRefresh((current) => current + 1); }} onBuyLecture={(lectureId) => { const course = courseData.find((item) => item.id === learningCourseId); if (!course) return; navigateStudentView({ section: activeNav, learningId: "", previewId: course.id }, { checkoutCourse: course.id, checkoutType: "lecture", checkoutLecture: lectureId }); }} /> : activeNav === "Calendar" ? (
             <CalendarView />
           ) : activeNav === "Quizzes & exams" ? (
             <AssessmentView />
@@ -425,7 +444,7 @@ export default function Home() {
         </div>
       </main>
 
-      {activeCourse && <CourseModal course={activeCourse} hasExistingAccess={activeCourseIds?.includes(activeCourse.id) ?? false} onPurchased={() => { setActiveCourseIds((current) => current?.includes(activeCourse.id) ? current : [...(current ?? []), activeCourse.id]); setWorkspaceRefresh((current) => current + 1); }} onClose={() => { setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} onOpenCourse={() => { setLearningCourseId(activeCourse.id); setActiveCourse(null); window.history.replaceState(null, "", window.location.pathname); }} />}
+      {activeCourse && <CourseModal course={activeCourse} hasExistingAccess={activeCourseIds?.includes(activeCourse.id) ?? false} onPurchased={() => { setActiveCourseIds((current) => current?.includes(activeCourse.id) ? current : [...(current ?? []), activeCourse.id]); setWorkspaceRefresh((current) => current + 1); }} onClose={() => setActiveCourse(null)} onOpenCourse={() => setLearningCourseId(activeCourse.id)} />}
     </div>
   );
 }
